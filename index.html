@@ -1,0 +1,1080 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daylight Explorer</title>
+</head>
+<body>
+<style>
+  :root {
+    --surface: #faf9f5;
+    --card: #ffffff;
+    --ink: #1c1a15;
+    --ink-2: #5c5a52;
+    --ink-3: #8b887d;
+    --hairline: #e5e2d8;
+    --accent: #b06f10;
+    --accent-strong: #8a5608;
+    --field-border: rgba(28, 26, 21, 0.18);
+    --chip-bg: #f1efe7;
+    --focus: #b06f10;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      --surface: #10131c;
+      --card: #171b27;
+      --ink: #eef0f4;
+      --ink-2: #a9adbd;
+      --ink-3: #767c8f;
+      --hairline: #262c3c;
+      --accent: #f2b84b;
+      --accent-strong: #f7ca75;
+      --field-border: rgba(255, 255, 255, 0.14);
+      --chip-bg: #202636;
+      --focus: #f2b84b;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --surface: #10131c;
+    --card: #171b27;
+    --ink: #eef0f4;
+    --ink-2: #a9adbd;
+    --ink-3: #767c8f;
+    --hairline: #262c3c;
+    --accent: #f2b84b;
+    --accent-strong: #f7ca75;
+    --field-border: rgba(255, 255, 255, 0.14);
+    --chip-bg: #202636;
+    --focus: #f2b84b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.45;
+  }
+  .app { max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px; display: flex; flex-direction: column; gap: 20px; }
+
+  header.masthead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+  .masthead h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+  .masthead h1 .sun-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #f5a742; box-shadow: 0 0 0 3px rgba(245, 167, 66, 0.25); margin-right: 8px; vertical-align: 1px; }
+  .masthead .sub { color: var(--ink-2); font-size: 13.5px; }
+
+  /* ---- controls ---- */
+  .controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .ctl-group { background: var(--card); border: 1px solid var(--hairline); border-radius: 10px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .ctl-group > .g-title { font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+  label.fld { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--ink-2); min-width: 0; }
+  label.inline { flex-direction: row; align-items: center; gap: 6px; font-size: 12.5px; color: var(--ink); }
+  input[type="number"], input[type="time"], select {
+    font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--hairline); border-radius: 6px; padding: 4px 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="number"] { width: 82px; }
+  input[type="number"].narrow { width: 58px; }
+  input[type="number"].xnarrow { width: 46px; }
+  select.compact { max-width: 60px; padding: 4px 2px; font-size: 12.5px; }
+  input[type="time"] { width: 106px; font-size: 12.5px; }
+  .seasonal-fields { display: none; }
+  .seasonal-fields.open { display: flex; flex-direction: column; gap: 10px; }
+  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presets button {
+    font: inherit; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--hairline); background: var(--chip-bg); color: var(--ink);
+  }
+  .presets button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  :root[data-theme="dark"] .presets button[aria-pressed="true"], .dark-pressed { color: #14161c; }
+
+  .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); cursor: pointer; text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .switch input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+
+  /* ---- chart ---- */
+  .chart-card { background: var(--card); border: 1px solid var(--hairline); border-radius: 12px; padding: 14px 14px 10px; margin: 0; }
+  .chart-wrap { position: relative; }
+  canvas#chart { display: block; width: 100%; height: auto; border-radius: 4px; }
+  .xh, .yh { position: absolute; pointer-events: none; background: rgba(255,255,255,0.65); mix-blend-mode: difference; display: none; }
+  .xh { width: 1px; }
+  .yh { height: 1px; }
+  .tooltip {
+    position: absolute; pointer-events: none; display: none; z-index: 5;
+    background: color-mix(in srgb, var(--card) 94%, transparent); border: 1px solid var(--hairline);
+    border-radius: 8px; padding: 8px 11px; font-size: 12px; line-height: 1.5; color: var(--ink-2);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.18); max-width: 250px; font-variant-numeric: tabular-nums;
+  }
+  .tooltip .tt-head { color: var(--ink); font-weight: 650; font-size: 12.5px; }
+  .tooltip .tt-phase { font-weight: 600; }
+  .tooltip .tt-sched { margin-top: 3px; padding-top: 3px; border-top: 1px solid var(--hairline); }
+
+  /* ---- legend ---- */
+  .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; padding: 10px 4px 2px; font-size: 12px; color: var(--ink-2); }
+  .legend .grad { display: flex; flex-direction: column; gap: 2px; }
+  .legend .grad canvas { border-radius: 3px; display: block; }
+  .legend .grad .ticks { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .lkey { display: inline-flex; align-items: center; gap: 7px; }
+  .lkey .swatch { width: 26px; height: 0; border-top: 2.5px solid #ffd34d; }
+  .lkey .swatch.noon { border-color: #ffd34d; }
+  .lkey .swatch.work { border-top: 2.5px solid #ffffff; box-shadow: 0 0 0 1px rgba(0,0,0,0.55); }
+  .lkey .swatch.school { border-top: 2.5px dashed #ffffff; box-shadow: 0 0 0 1px rgba(0,0,0,0.55); }
+  .lkey .chip { width: 20px; height: 12px; border-radius: 3px; }
+  .lkey .chip.commute { background: repeating-linear-gradient(45deg, rgba(0,0,0,0.5) 0 2px, rgba(200,200,200,0.65) 2px 4px); }
+  .lkey .chip.dst { background: #f2b84b; }
+
+  /* ---- stat tiles ---- */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .tile { background: var(--card); border: 1px solid var(--hairline); border-radius: 10px; padding: 12px 14px; }
+  .tile .t-label { font-size: 11px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-3); }
+  .tile .t-value { font-size: 26px; font-weight: 650; letter-spacing: -0.01em; margin: 2px 0 0; color: var(--ink); }
+  .tile .t-sub { font-size: 11.5px; color: var(--ink-2); }
+
+  /* ---- table ---- */
+  details.data-table { background: var(--card); border: 1px solid var(--hairline); border-radius: 10px; padding: 0; overflow: hidden; }
+  details.data-table summary { cursor: pointer; padding: 10px 14px; font-size: 13px; font-weight: 600; color: var(--ink-2); user-select: none; }
+  details.data-table[open] summary { border-bottom: 1px solid var(--hairline); }
+  .table-scroll { overflow-x: auto; }
+  table.suntable { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  table.suntable th, table.suntable td { text-align: right; padding: 5px 12px; white-space: nowrap; }
+  table.suntable th:first-child, table.suntable td:first-child { text-align: left; }
+  table.suntable thead th { font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3); border-bottom: 1px solid var(--hairline); position: sticky; top: 0; background: var(--card); }
+  table.suntable tbody tr:nth-child(even) { background: color-mix(in srgb, var(--chip-bg) 55%, transparent); }
+  table.suntable td { color: var(--ink-2); }
+  table.suntable td:first-child { color: var(--ink); font-weight: 550; }
+
+  footer.colophon { font-size: 12px; color: var(--ink-3); border-top: 1px solid var(--hairline); padding-top: 14px; }
+  a { color: var(--accent); }
+  a:hover { color: var(--accent-strong); }
+  @media (prefers-reduced-motion: no-preference) {
+    .presets button, .dows button { transition: background-color 120ms ease, color 120ms ease; }
+  }
+</style>
+
+<div class="app">
+  <header class="masthead">
+    <h1><span class="sun-dot" aria-hidden="true"></span>Daylight Explorer</h1>
+    <span class="sub">A year of sun, twilight and night against your work and school hours — computed from real solar geometry.</span>
+  </header>
+
+  <section class="controls" aria-label="Parameters">
+    <div class="ctl-group">
+      <div class="g-title">Location</div>
+      <div class="presets" id="presets" role="group" aria-label="City presets"></div>
+      <div class="row">
+        <label class="fld">Latitude °N
+          <input type="number" id="lat" step="0.01" min="-89.9" max="89.9" value="42.36">
+        </label>
+        <label class="fld">Longitude °E
+          <input type="number" id="lon" step="0.01" min="-180" max="180" value="-71.06">
+        </label>
+        <label class="fld">UTC offset
+          <input type="number" id="tz" class="narrow" step="0.25" min="-12" max="14" value="-5">
+        </label>
+      </div>
+    </div>
+
+    <div class="ctl-group">
+      <div class="g-title">Year &amp; daylight saving</div>
+      <div class="row">
+        <label class="fld">Year
+          <input type="number" id="year" class="narrow" min="1900" max="2100" step="1" value="2026">
+        </label>
+        <label class="fld">DST
+          <select id="dstMode">
+            <option value="observed" selected>Observed</option>
+            <option value="never">Never (standard all year)</option>
+            <option value="always">Always (permanent DST)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row" id="dstRules">
+        <label class="fld">Starts
+          <span class="row" style="gap:4px">
+            <select id="dstStartWeek"></select>
+            <select id="dstStartDow"></select>
+            <select id="dstStartMonth"></select>
+          </span>
+        </label>
+      </div>
+      <div class="row" id="dstRules2">
+        <label class="fld">Ends
+          <span class="row" style="gap:4px">
+            <select id="dstEndWeek"></select>
+            <select id="dstEndDow"></select>
+            <select id="dstEndMonth"></select>
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <div class="ctl-group">
+      <div class="g-title">Work schedule
+        <label class="switch"><input type="checkbox" id="workOn" checked> show</label>
+      </div>
+      <div class="row">
+        <label class="fld">Start <input type="time" id="workStart" value="09:00"></label>
+        <label class="fld">End <input type="time" id="workEnd" value="17:00"></label>
+      </div>
+      <div class="row" style="justify-content: space-between">
+        <label class="fld">Commute, min <input type="number" id="workCommute" class="narrow" min="0" max="240" step="5" value="30"></label>
+        <label class="switch" style="align-self: flex-end; padding-bottom: 5px"><input type="checkbox" id="seasonalOn"> seasonal hours</label>
+      </div>
+      <div class="seasonal-fields" id="seasonalFields">
+        <div class="row">
+          <label class="fld">Summer start <input type="time" id="workSumStart" value="08:00"></label>
+          <label class="fld">Summer end <input type="time" id="workSumEnd" value="17:00"></label>
+        </div>
+        <div class="row">
+          <label class="fld">Summer period
+            <span class="row" style="gap:4px; flex-wrap: nowrap">
+              <select id="sumFromMonth" class="compact"></select>
+              <input type="number" id="sumFromDay" class="xnarrow" min="1" max="31" value="1">
+              <span style="color:var(--ink-3)">to</span>
+              <select id="sumToMonth" class="compact"></select>
+              <input type="number" id="sumToDay" class="xnarrow" min="1" max="31" value="30">
+            </span>
+          </label>
+        </div>
+        <div class="row">
+          <label class="fld">Siesta (summer only)
+            <span class="row" style="gap:6px; flex-wrap: nowrap">
+              <input type="checkbox" id="siestaOn" checked style="accent-color: var(--accent); width: 15px; height: 15px; margin: 0; align-self: center;">
+              <input type="time" id="siestaStart" value="13:00">
+              <span style="color:var(--ink-3)">to</span>
+              <input type="time" id="siestaEnd" value="15:00">
+            </span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="ctl-group">
+      <div class="g-title">School schedule
+        <label class="switch"><input type="checkbox" id="schoolOn" checked> show</label>
+      </div>
+      <div class="row">
+        <label class="fld">Start <input type="time" id="schoolStart" value="08:00"></label>
+        <label class="fld">End <input type="time" id="schoolEnd" value="15:00"></label>
+        <label class="fld">Commute, min <input type="number" id="schoolCommute" class="narrow" min="0" max="240" step="5" value="20"></label>
+      </div>
+      <div class="row">
+        <label class="fld">School year
+          <span class="row" style="gap:4px; flex-wrap: nowrap">
+            <select id="syFromMonth" class="compact"></select>
+            <input type="number" id="syFromDay" class="xnarrow" min="1" max="31" value="1">
+            <span style="color:var(--ink-3)">to</span>
+            <select id="syToMonth" class="compact"></select>
+            <input type="number" id="syToDay" class="xnarrow" min="1" max="31" value="15">
+          </span>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <figure class="chart-card">
+    <div class="chart-wrap" id="chartWrap">
+      <canvas id="chart" aria-label="Daylight across the year: horizontal axis is local clock time, vertical axis is day of year; color shows sun above horizon, twilight stages, and night. Details available in the data table below."></canvas>
+      <div class="xh" id="xh"></div>
+      <div class="yh" id="yh"></div>
+      <div class="tooltip" id="tooltip" role="status"></div>
+    </div>
+    <figcaption class="legend" aria-label="Legend">
+      <span class="grad">
+        <canvas id="legendGrad" width="300" height="12" style="width:300px;height:12px"></canvas>
+        <span class="ticks" style="width:300px"><span>day</span><span>set</span><span>civil</span><span>naut.</span><span>astro.</span><span>night</span></span>
+      </span>
+      <span class="lkey"><span class="swatch noon" id="noonSwatch"></span>solar noon</span>
+      <span class="lkey"><span class="swatch work"></span>work</span>
+      <span class="lkey"><span class="swatch school"></span>school</span>
+      <span class="lkey"><span class="chip commute"></span>commute</span>
+      <span class="lkey"><span class="chip dst"></span>DST in effect (left edge)</span>
+      <label class="switch" style="margin-left:auto"><input type="checkbox" id="moonOn" checked> moonlight</label>
+    </figcaption>
+  </figure>
+
+  <section class="stats" id="stats" aria-label="Summary statistics"></section>
+
+  <details class="data-table">
+    <summary>Sun data table — 1st &amp; 15th of each month</summary>
+    <div class="table-scroll">
+      <table class="suntable" id="suntable">
+        <thead>
+          <tr><th>Date</th><th>Civil dawn</th><th>Sunrise</th><th>Solar noon</th><th>Sunset</th><th>Civil dusk</th><th>Day length</th><th>DST</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </details>
+
+  <footer class="colophon">
+    Sun positions from the NOAA solar equations (declination + equation of time; sunrise at zenith 90.833° to include refraction).
+    Twilight bands at solar depression 6° (civil), 12° (nautical), 18° (astronomical).
+    For interactive sun-path maps of any spot on Earth, see <a id="suncalcLink" href="https://www.suncalc.org" target="_blank" rel="noopener">suncalc.org</a>.
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ---------------- solar math (NOAA) ---------------- */
+const RAD = Math.PI / 180, DEG = 180 / Math.PI;
+const ZEN = { official: 90.833, civil: 96, nautical: 102, astro: 108 };
+
+function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+
+/* Per-day solar record. tzEff includes DST. Times are local clock minutes. */
+function solarDay(year, doy, lat, lon, tzEff) {
+  const days = isLeap(year) ? 366 : 365;
+  const g = 2 * Math.PI / days * (doy - 1 + 0.5);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g)
+           - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+  const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g)
+             - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g)
+             - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+  const sinLat = Math.sin(lat * RAD), cosLat = Math.cos(lat * RAD);
+  const sinDec = Math.sin(decl), cosDec = Math.cos(decl);
+  const a = sinLat * sinDec, b = cosLat * cosDec;
+  const off = eq + 4 * lon - 60 * tzEff;           // clock minute + off = true solar minutes
+  const noon = 720 - 4 * lon - eq + 60 * tzEff;
+
+  function events(zenDeg) {
+    const cosH = (Math.cos(zenDeg * RAD) - a) / b;
+    if (cosH > 1) return { rise: null, set: null, always: "down" };
+    if (cosH < -1) return { rise: null, set: null, always: "up" };
+    const H = Math.acos(cosH) * DEG;               // degrees
+    return { rise: noon - 4 * H, set: noon + 4 * H, always: null };
+  }
+  const rec = { doy, eq, decl, off, noon, a, b, tzEff,
+    official: events(ZEN.official), civil: events(ZEN.civil),
+    nautical: events(ZEN.nautical), astro: events(ZEN.astro) };
+  rec.dayLen = rec.official.always === "up" ? 1440 : rec.official.always === "down" ? 0
+             : rec.official.set - rec.official.rise;
+  return rec;
+}
+
+function sinAltAt(rec, clockMin) {
+  let tst = (clockMin + rec.off) % 1440; if (tst < 0) tst += 1440;
+  const ha = (tst / 4 - 180) * RAD;
+  return rec.a + rec.b * Math.cos(ha);
+}
+function altDegAt(rec, clockMin) { return Math.asin(Math.max(-1, Math.min(1, sinAltAt(rec, clockMin)))) * DEG; }
+
+/* ---------------- lunar math (Meeus low-precision, as in suncalc) ---------------- */
+const J2000_MS = Date.UTC(2000, 0, 1, 12);
+const OBL = 23.4397 * RAD;
+function dSinceJ2000(year, doy, clockMin, tzEff) {
+  return (Date.UTC(year, 0, doy) + (clockMin - tzEff * 60) * 60000 - J2000_MS) / 86400000;
+}
+function moonCoords(d) {
+  const L = (218.316 + 13.176396 * d) * RAD;
+  const M = (134.963 + 13.064993 * d) * RAD;
+  const F = (93.272 + 13.229350 * d) * RAD;
+  const l = L + 6.289 * RAD * Math.sin(M);
+  const b = 5.128 * RAD * Math.sin(F);
+  const dist = 385001 - 20905 * Math.cos(M);   // km
+  return {
+    ra: Math.atan2(Math.sin(l) * Math.cos(OBL) - Math.tan(b) * Math.sin(OBL), Math.cos(l)),
+    dec: Math.asin(Math.sin(b) * Math.cos(OBL) + Math.cos(b) * Math.sin(OBL) * Math.sin(l)),
+    dist
+  };
+}
+function sunCoords(d) {
+  const M = (357.5291 + 0.98560028 * d) * RAD;
+  const C = (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M)) * RAD;
+  const l = M + C + (102.9372 + 180) * RAD;
+  return { ra: Math.atan2(Math.sin(l) * Math.cos(OBL), Math.cos(l)), dec: Math.asin(Math.sin(OBL) * Math.sin(l)) };
+}
+function moonAltRad(d, lat, lon) {
+  const c = moonCoords(d);
+  const H = (280.16 + 360.9856235 * d) * RAD + lon * RAD - c.ra;   // hour angle via sidereal time
+  let alt = Math.asin(Math.sin(lat * RAD) * Math.sin(c.dec) + Math.cos(lat * RAD) * Math.cos(c.dec) * Math.cos(H));
+  return alt - (6371 / c.dist) * Math.cos(alt);   // horizontal parallax
+}
+function moonPhase(d) {
+  const s = sunCoords(d), m = moonCoords(d);
+  const SDIST = 149598000;
+  const phi = Math.acos(Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra));
+  const inc = Math.atan2(SDIST * Math.sin(phi), m.dist - SDIST * Math.cos(phi));   // phase angle
+  const a = inc * DEG;
+  /* Allen's phase law: brightness relative to full moon — a half moon is ~9% as bright */
+  const bright = Math.pow(10, -0.4 * (0.026 * a + 4e-9 * a * a * a * a));
+  return { frac: (1 + Math.cos(inc)) / 2, bright };
+}
+
+/* ---------------- sky color scale ---------------- */
+/* altitude° -> color; the twilight structure is the encoding.
+   Clear-sky blue by day, warming through gold at the horizon, then the
+   sunset->twilight->night ramp below. */
+const SKY_STOPS = [
+  [ 30, [ 86, 157, 220]],   // full day, clear sky blue
+  [ 12, [140, 192, 235]],   // low sun, paler blue
+  [  5, [214, 196, 158]],   // warming toward the horizon
+  [  0, [245, 167,  66]],   // golden hour, sun on horizon
+  [-0.833, [223, 125,  85]],// official set
+  [ -3, [126,  99, 144]],   // dusk mauve
+  [ -6, [ 74,  93, 140]],   // end civil
+  [-12, [ 37,  51,  92]],   // end nautical
+  [-18, [ 16,  28,  61]],   // end astronomical
+  [-22, [  7,  14,  36]],   // deep night
+];
+function skyColor(altDeg) {
+  const s = SKY_STOPS;
+  if (altDeg >= s[0][0]) return s[0][1];
+  if (altDeg <= s[s.length - 1][0]) return s[s.length - 1][1];
+  for (let i = 0; i < s.length - 1; i++) {
+    const [a1, c1] = s[i], [a2, c2] = s[i + 1];
+    if (altDeg <= a1 && altDeg >= a2) {
+      const t = (a1 - altDeg) / (a1 - a2);
+      return [ c1[0] + (c2[0] - c1[0]) * t, c1[1] + (c2[1] - c1[1]) * t, c1[2] + (c2[2] - c1[2]) * t ];
+    }
+  }
+  return s[s.length - 1][1];
+}
+/* LUT over sin(altitude) for the hot pixel loop */
+const LUT_N = 2048, LUT = new Uint8ClampedArray(LUT_N * 3);
+(function buildLUT() {
+  for (let i = 0; i < LUT_N; i++) {
+    const s = i / (LUT_N - 1) * 2 - 1;
+    const c = skyColor(Math.asin(s) * DEG);
+    LUT[i * 3] = c[0]; LUT[i * 3 + 1] = c[1]; LUT[i * 3 + 2] = c[2];
+  }
+})();
+
+/* ---------------- calendar helpers ---------------- */
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function doyOf(year, month0, day) {
+  return Math.round((Date.UTC(year, month0, day) - Date.UTC(year, 0, 1)) / 86400000) + 1;
+}
+function dateOfDoy(year, doy) { return new Date(Date.UTC(year, 0, doy)); }
+function fmtDoy(year, doy) { const d = dateOfDoy(year, doy); return MONTHS[d.getUTCMonth()] + " " + d.getUTCDate(); }
+/* nth weekday of month; nth=5 means last */
+function nthWeekdayDoy(year, month0, dow, nth) {
+  if (nth === 5) {
+    const last = new Date(Date.UTC(year, month0 + 1, 0));
+    const back = (last.getUTCDay() - dow + 7) % 7;
+    return doyOf(year, month0, last.getUTCDate() - back);
+  }
+  const first = new Date(Date.UTC(year, month0, 1));
+  const fwd = (dow - first.getUTCDay() + 7) % 7;
+  return doyOf(year, month0, 1 + fwd + 7 * (nth - 1));
+}
+function fmtClock(min) {
+  let m = Math.round(min); m = ((m % 1440) + 1440) % 1440;
+  let h = Math.floor(m / 60), mm = m % 60;
+  const ap = h < 12 ? "am" : "pm";
+  h = h % 12; if (h === 0) h = 12;
+  return h + ":" + String(mm).padStart(2, "0") + " " + ap;
+}
+function fmtDur(min) { const h = Math.floor(min / 60), m = Math.round(min % 60); return h + "h " + String(m).padStart(2, "0") + "m"; }
+
+/* ---------------- presets & control wiring ---------------- */
+const PRESETS = [
+  { name: "Boston",        lat: 42.36, lon: -71.06,  tz: -5 },
+  { name: "Miami",         lat: 25.76, lon: -80.19,  tz: -5 },
+  { name: "Chicago",       lat: 41.88, lon: -87.63,  tz: -6 },
+  { name: "San Francisco", lat: 37.77, lon: -122.42, tz: -8 },
+];
+const $ = id => document.getElementById(id);
+
+function fillSelect(sel, opts, selected) {
+  sel.innerHTML = "";
+  for (const [val, label] of opts) {
+    const o = document.createElement("option");
+    o.value = val; o.textContent = label;
+    if (String(val) === String(selected)) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+const WEEK_OPTS = [[1,"First"],[2,"Second"],[3,"Third"],[4,"Fourth"],[5,"Last"]];
+const DOW_OPTS = [[0,"Sun"],[1,"Mon"],[2,"Tue"],[3,"Wed"],[4,"Thu"],[5,"Fri"],[6,"Sat"]];
+const MONTH_OPTS = MONTHS.map((m, i) => [i, m]);
+fillSelect($("dstStartWeek"), WEEK_OPTS, 2);  fillSelect($("dstStartDow"), DOW_OPTS, 0);  fillSelect($("dstStartMonth"), MONTH_OPTS, 2);
+fillSelect($("dstEndWeek"),   WEEK_OPTS, 1);  fillSelect($("dstEndDow"),   DOW_OPTS, 0);  fillSelect($("dstEndMonth"),   MONTH_OPTS, 10);
+fillSelect($("syFromMonth"), MONTH_OPTS, 8);  fillSelect($("syToMonth"), MONTH_OPTS, 5);
+fillSelect($("sumFromMonth"), MONTH_OPTS, 5); fillSelect($("sumToMonth"), MONTH_OPTS, 8);
+
+const presetsEl = $("presets");
+PRESETS.forEach((p, i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = p.name;
+  b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+  b.addEventListener("click", () => {
+    $("lat").value = p.lat; $("lon").value = p.lon; $("tz").value = p.tz;
+    [...presetsEl.children].forEach(c => c.setAttribute("aria-pressed", c === b ? "true" : "false"));
+    requestRender();
+  });
+  presetsEl.appendChild(b);
+});
+function clearPresetHighlight() { [...presetsEl.children].forEach(c => c.setAttribute("aria-pressed", "false")); }
+["lat", "lon", "tz"].forEach(id => $(id).addEventListener("input", clearPresetHighlight));
+
+document.querySelectorAll(".controls input, .controls select").forEach(el =>
+  el.addEventListener("input", requestRender));
+$("seasonalOn").addEventListener("change", () =>
+  $("seasonalFields").classList.toggle("open", $("seasonalOn").checked));
+$("moonOn").addEventListener("change", requestRender);
+
+/* ---------------- parameter snapshot ---------------- */
+function timeToMin(v, fallback) {
+  if (!v || !/^\d{1,2}:\d{2}$/.test(v)) return fallback;
+  const [h, m] = v.split(":").map(Number); return h * 60 + m;
+}
+function readParams() {
+  const year = Math.max(1900, Math.min(2100, +$("year").value || 2026));
+  const lat = Math.max(-89.9, Math.min(89.9, +$("lat").value || 0));
+  const lon = Math.max(-180, Math.min(180, +$("lon").value || 0));
+  const tz = Math.max(-12, Math.min(14, +$("tz").value || 0));
+  const dstMode = $("dstMode").value;
+  let dstStart = null, dstEnd = null;
+  if (dstMode === "observed") {
+    dstStart = nthWeekdayDoy(year, +$("dstStartMonth").value, +$("dstStartDow").value, +$("dstStartWeek").value);
+    dstEnd   = nthWeekdayDoy(year, +$("dstEndMonth").value,   +$("dstEndDow").value,   +$("dstEndWeek").value);
+  }
+  const days = isLeap(year) ? 366 : 365;
+  function dstActive(doy) {
+    if (dstMode === "always") return true;
+    if (dstMode === "never" || dstStart === null || dstStart === dstEnd) return false;
+    if (dstStart < dstEnd) return doy >= dstStart && doy < dstEnd;
+    return doy >= dstStart || doy < dstEnd;   // southern-hemisphere style wrap
+  }
+  function rangeDoys(fromMonthId, fromDayId, toMonthId, toDayId) {
+    const from = doyOf(year, +$(fromMonthId).value, Math.min(31, Math.max(1, +$(fromDayId).value || 1)));
+    const to   = doyOf(year, +$(toMonthId).value,   Math.min(31, Math.max(1, +$(toDayId).value || 1)));
+    return doy => (from <= to ? (doy >= from && doy <= to) : (doy >= from || doy <= to));
+  }
+  const inSchoolYear = rangeDoys("syFromMonth", "syFromDay", "syToMonth", "syToDay");
+  const inSummer = rangeDoys("sumFromMonth", "sumFromDay", "sumToMonth", "sumToDay");
+
+  /* a plan is one day's working hours: outer start/end plus core spans (split by a siesta) */
+  function mkPlan(start, end, siesta) {
+    if (end < start) return { start, end, spans: [[start, 1440], [0, end]] };  // overnight
+    let spans = [[start, end]];
+    if (siesta && siesta[0] > start && siesta[1] < end && siesta[1] > siesta[0])
+      spans = [[start, siesta[0]], [siesta[1], end]];
+    return { start, end, spans };
+  }
+  const winPlan = mkPlan(timeToMin($("workStart").value, 540), timeToMin($("workEnd").value, 1020), null);
+  const seasonal = $("seasonalOn").checked;
+  const sumPlan = !seasonal ? winPlan : mkPlan(timeToMin($("workSumStart").value, 480), timeToMin($("workSumEnd").value, 1020),
+    $("siestaOn").checked ? [timeToMin($("siestaStart").value, 780), timeToMin($("siestaEnd").value, 900)] : null);
+  const schPlan = mkPlan(timeToMin($("schoolStart").value, 480), timeToMin($("schoolEnd").value, 900), null);
+
+  const schedules = [
+    { key: "work", label: "Work", on: $("workOn").checked,
+      commute: Math.max(0, +$("workCommute").value || 0), dash: null,
+      dayPlan: doy => $("workOn").checked ? (inSummer(doy) ? sumPlan : winPlan) : null },
+    { key: "school", label: "School", on: $("schoolOn").checked,
+      commute: Math.max(0, +$("schoolCommute").value || 0), dash: [7, 5],
+      dayPlan: doy => ($("schoolOn").checked && inSchoolYear(doy)) ? schPlan : null },
+  ];
+  return { year, lat, lon, tz, dstMode, dstActive, days, schedules };
+}
+
+/* ---------------- rendering ---------------- */
+const canvas = $("chart"), wrap = $("chartWrap"), tooltip = $("tooltip"), xh = $("xh"), yh = $("yh");
+const MARGIN = { left: 46, right: 14, top: 24, bottom: 30 };
+let state = null;   // { params, recs, plot:{left,top,w,h} } in CSS px
+
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function chromeColors() {
+  const cs = getComputedStyle(document.documentElement);
+  return { ink2: cs.getPropertyValue("--ink-2").trim() || "#5c5a52",
+           ink3: cs.getPropertyValue("--ink-3").trim() || "#8b887d",
+           accent: cs.getPropertyValue("--accent").trim() || "#b06f10" };
+}
+
+let renderQueued = false;
+function requestRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; render(); });
+}
+
+function render() {
+  const p = readParams();
+  const cssW = Math.max(360, wrap.clientWidth);
+  const days = p.days;
+  const plotH = Math.max(320, Math.min(760, days * 2));
+  const cssH = plotH + MARGIN.top + MARGIN.bottom;
+  const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  canvas.style.height = cssH + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const plotW = cssW - MARGIN.left - MARGIN.right;
+  const L = MARGIN.left, T = MARGIN.top;
+
+  /* per-day solar records (clock-time frame, DST folded into tz) */
+  const recs = new Array(days + 1);
+  for (let d = 1; d <= days; d++) {
+    recs[d] = solarDay(p.year, d, p.lat, p.lon, p.tz + (p.dstActive(d) ? 1 : 0));
+    recs[d].dst = p.dstActive(d);
+  }
+  state = { params: p, recs, plot: { left: L, top: T, w: plotW, h: plotH } };
+
+  /* --- optional moonlight: per-day moon altitude on a 15-minute grid + phase --- */
+  const moonOn = $("moonOn").checked;
+  let moonDays = null;
+  if (moonOn) {
+    moonDays = new Array(days + 1);
+    for (let d = 1; d <= days; d++) {
+      const alts = new Float32Array(97);
+      const d0 = dSinceJ2000(p.year, d, 0, recs[d].tzEff);
+      for (let i = 0; i < 97; i++) alts[i] = Math.sin(moonAltRad(d0 + i * 15 / 1440, p.lat, p.lon));
+      moonDays[d] = { alts, bright: moonPhase(d0 + 0.5).bright };
+    }
+  }
+  const SIN_M6 = Math.sin(-6 * RAD), SIN_M12 = Math.sin(-12 * RAD);
+  /* luminance-true ceiling: a full-moon sky (~18 mag/arcsec²) matches the sky at
+     ~12.5° solar depression, so moonlight can lift night at most to that stop's color */
+  const MG_R = 35, MG_G = 49, MG_B = 89;
+
+  /* --- sky field, computed per device pixel --- */
+  const pw = Math.round(plotW * dpr), ph = Math.round(plotH * dpr);
+  const img = ctx.createImageData(pw, ph);
+  const data = img.data;
+  for (let y = 0; y < ph; y++) {
+    const doy = Math.min(days, Math.floor(y / ph * days) + 1);
+    const rec = recs[doy];
+    const rowOff = rec.off;
+    const A = rec.a, B = rec.b;
+    const md = moonDays ? moonDays[doy] : null;
+    let idx = y * pw * 4;
+    for (let x = 0; x < pw; x++) {
+      const mn = (x + 0.5) / pw * 1440;
+      let tst = (mn + rowOff) % 1440; if (tst < 0) tst += 1440;
+      const s = A + B * Math.cos((tst / 4 - 180) * RAD);
+      let li = ((s + 1) * 0.5 * (LUT_N - 1)) | 0;
+      if (li < 0) li = 0; else if (li >= LUT_N) li = LUT_N - 1;
+      li *= 3;
+      let r = LUT[li], g = LUT[li + 1], b = LUT[li + 2];
+      if (md && s < SIN_M6) {
+        /* night factor ramps in as the sun sinks from -6° to -12° */
+        const nf = s <= SIN_M12 ? 1 : (SIN_M6 - s) / (SIN_M6 - SIN_M12);
+        const fi = mn / 15, i0 = Math.min(95, fi | 0);
+        const ms = md.alts[i0] + (md.alts[i0 + 1] - md.alts[i0]) * (fi - i0);
+        if (ms > 0) {
+          const af = ms > 0.5 ? 1 : ms / 0.5;   // full effect from 30° altitude up
+          const k = md.bright * af * nf;
+          r += (MG_R - r) * k; g += (MG_G - g) * k; b += (MG_B - b) * k;
+        }
+      }
+      data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = 255;
+      idx += 4;
+    }
+  }
+  const off = document.createElement("canvas");
+  off.width = pw; off.height = ph;
+  off.getContext("2d").putImageData(img, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+  ctx.drawImage(off, L, T, plotW, plotH);
+
+  const xOfMin = mn => L + mn / 1440 * plotW;
+  const yOfDoy = doy => T + (doy - 0.5) / days * plotH;
+
+  /* --- stars in astronomical night --- */
+  const rand = mulberry32(20260716);
+  const nStars = Math.round(plotW * plotH / 1300);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(L, T, plotW, plotH); ctx.clip();
+  for (let i = 0; i < nStars; i++) {
+    const px = rand() * plotW, py = rand() * plotH;
+    const r = 0.4 + rand() * 0.9, aJit = 0.25 + rand() * 0.65;
+    const doy = Math.min(days, Math.floor(py / plotH * days) + 1);
+    const alt = altDegAt(recs[doy], px / plotW * 1440);
+    if (alt < -16) {
+      const fade = Math.min(1, (-16 - alt) / 4);
+      let a = aJit * fade;
+      if (moonDays) {   // moonlight washes out the stars
+        const md = moonDays[doy];
+        const fi = (px / plotW * 1440) / 15, i0 = Math.min(95, fi | 0);
+        const ms = md.alts[i0] + (md.alts[i0 + 1] - md.alts[i0]) * (fi - i0);
+        if (ms > 0) a *= 1 - 0.85 * md.bright * Math.min(1, ms / 0.5);
+      }
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(L + px, T + py, r, 0, 2 * Math.PI); ctx.fill();
+    }
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+
+  /* --- gridlines: a multiply pass deepens the blue by day, a screen pass
+         lightens the night, so one line reads across the whole field --- */
+  ctx.save();
+  ctx.beginPath(); ctx.rect(L, T, plotW, plotH); ctx.clip();
+  /* tiers: 0 hour, 1 three-hour, 2 clock noon, 3 month boundary */
+  function gridStroke(x0, y0, x1, y1, tier) {
+    ctx.lineWidth = tier === 2 ? 2 : 1;
+    ctx.globalCompositeOperation = "multiply";
+    ctx.strokeStyle = ["rgba(30,50,90,0.15)", "rgba(30,50,90,0.30)", "rgba(30,50,90,0.55)", "rgba(30,50,90,0.22)"][tier];
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.globalCompositeOperation = "screen";
+    ctx.strokeStyle = ["rgba(200,220,255,0.06)", "rgba(200,220,255,0.12)", "rgba(200,220,255,0.26)", "rgba(200,220,255,0.09)"][tier];
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+    ctx.globalCompositeOperation = "source-over";
+  }
+  for (let h = 1; h < 24; h++) {
+    const x = xOfMin(h * 60) + 0.5;
+    gridStroke(x, T, x, T + plotH, h === 12 ? 2 : h % 3 === 0 ? 1 : 0);
+  }
+  for (let m = 1; m < 12; m++) {
+    const y = T + (doyOf(p.year, m, 1) - 1) / days * plotH + 0.5;
+    gridStroke(L, y, L + plotW, y, 3);
+  }
+  ctx.restore();
+
+  /* --- twilight boundary contours --- */
+  function strokeEventCurve(key, which, style, width) {
+    ctx.strokeStyle = style; ctx.lineWidth = width;
+    ctx.beginPath();
+    let pen = false, prev = null;
+    for (let d = 1; d <= days; d++) {
+      const ev = recs[d][key];
+      let t = ev[which];
+      if (t === null) { pen = false; prev = null; continue; }
+      t = ((t % 1440) + 1440) % 1440;
+      const x = xOfMin(t), y = yOfDoy(d);
+      if (pen && d > 1 && recs[d].tzEff !== recs[d - 1].tzEff) pen = false;   // DST is a true break
+      if (pen && prev !== null && Math.abs(t - prev) > 300) pen = false;
+      if (!pen) { ctx.moveTo(x, y); pen = true; } else ctx.lineTo(x, y);
+      prev = t;
+    }
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.beginPath(); ctx.rect(L, T, plotW, plotH); ctx.clip();
+  for (const key of ["civil", "nautical", "astro"]) {
+    strokeEventCurve(key, "rise", "rgba(255,255,255,0.20)", 1);
+    strokeEventCurve(key, "set", "rgba(255,255,255,0.20)", 1);
+  }
+  strokeEventCurve("official", "rise", "rgba(255,255,255,0.38)", 1);
+  strokeEventCurve("official", "set", "rgba(255,255,255,0.38)", 1);
+
+  /* --- solar noon --- */
+  ctx.lineCap = "round";
+  function strokeNoon() {
+    const draw = (style, width) => {
+      ctx.strokeStyle = style; ctx.lineWidth = width;
+      ctx.beginPath();
+      let pen = false, prev = null;
+      for (let d = 1; d <= days; d++) {
+        let t = ((recs[d].noon % 1440) + 1440) % 1440;
+        const x = xOfMin(t), y = yOfDoy(d);
+        if (pen && d > 1 && recs[d].tzEff !== recs[d - 1].tzEff) pen = false;   // DST is a true break
+        if (pen && prev !== null && Math.abs(t - prev) > 300) pen = false;
+        if (!pen) { ctx.moveTo(x, y); pen = true; } else ctx.lineTo(x, y);
+        prev = t;
+      }
+      ctx.stroke();
+    };
+    /* sun-yellow core with wide, soft glow edges */
+    draw("rgba(255,211,77,0.14)", 7);
+    draw("rgba(255,211,77,0.35)", 4);
+    draw("#ffd34d", 1.75);
+  }
+  strokeNoon();
+  ctx.restore();
+
+  /* --- schedule overlays --- */
+  const hatch = makeHatch();
+  for (const s of p.schedules) {
+    if (!s.on) continue;
+    drawSchedule(ctx, s, p, recs, days, xOfMin, L, T, plotW, plotH, hatch);
+  }
+
+  /* --- DST strip in left gutter --- */
+  ctx.fillStyle = "#f2b84b";
+  let runStart = null;
+  for (let d = 1; d <= days + 1; d++) {
+    const active = d <= days && recs[d].dst;
+    if (active && runStart === null) runStart = d;
+    if (!active && runStart !== null) {
+      const y0 = T + (runStart - 1) / days * plotH, y1 = T + (d - 1) / days * plotH;
+      ctx.fillRect(L - 6, y0, 3, y1 - y0);
+      runStart = null;
+    }
+  }
+
+  /* --- axes --- */
+  const cc = chromeColors();
+  ctx.fillStyle = cc.ink3;
+  ctx.font = "10.5px system-ui, sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  const hourLabels = { 0: "12a", 3: "3a", 6: "6a", 9: "9a", 12: "12p", 15: "3p", 18: "6p", 21: "9p", 24: "12a" };
+  for (const [h, lab] of Object.entries(hourLabels)) {
+    const x = xOfMin(h * 60);
+    ctx.fillText(lab, Math.min(L + plotW - 8, Math.max(L + 8, x)), T + plotH + 7);
+    ctx.fillText(lab, Math.min(L + plotW - 8, Math.max(L + 8, x)), 6);
+  }
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  ctx.font = "11px system-ui, sans-serif";
+  for (let m = 0; m < 12; m++) {
+    const d0 = doyOf(p.year, m, 1);
+    const d1 = m === 11 ? days + 1 : doyOf(p.year, m + 1, 1);
+    ctx.fillText(MONTHS[m], L - 10, T + ((d0 + d1) / 2 - 1) / days * plotH);
+  }
+  /* hairline border on the field */
+  ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--field-border").trim() || "rgba(0,0,0,0.2)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(L + 0.5, T + 0.5, plotW - 1, plotH - 1);
+
+  drawLegendGradient();
+  renderStats(p, recs, days);
+  renderTable(p, recs, days);
+  updateSuncalcLink(p);
+}
+
+function makeHatch() {
+  const c = document.createElement("canvas");
+  c.width = 8; c.height = 8;
+  const g = c.getContext("2d");
+  g.strokeStyle = "rgba(0,0,0,0.30)"; g.lineWidth = 1.6;
+  g.beginPath(); g.moveTo(-2, 6); g.lineTo(6, -2); g.moveTo(2, 10); g.lineTo(10, 2); g.stroke();
+  g.strokeStyle = "rgba(255,255,255,0.26)"; g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(-2, 8); g.lineTo(8, -2); g.moveTo(2, 12); g.lineTo(12, 2); g.stroke();
+  return c;
+}
+
+function drawSchedule(ctx, s, p, recs, days, xOfMin, L, T, plotW, plotH, hatch) {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(L, T, plotW, plotH); ctx.clip();
+  const pat = ctx.createPattern(hatch, "repeat");
+
+  /* contiguous runs of days sharing the same plan (winter/summer/school splits) */
+  const runs = [];
+  let run = null;
+  for (let d = 1; d <= days; d++) {
+    const plan = s.dayPlan(d);
+    if (plan) {
+      if (run && run.plan === plan && d - run.last === 1) run.last = d;
+      else { run = { first: d, last: d, plan }; runs.push(run); }
+    } else run = null;
+  }
+
+  for (const r of runs) {
+    const y0 = T + (r.first - 1) / days * plotH, y1 = T + r.last / days * plotH;
+    const plan = r.plan;
+    /* one fill per run & span — single rects leave no per-day seams */
+    ctx.fillStyle = "rgba(10, 10, 14, 0.12)";
+    for (const [t0, t1] of plan.spans) {
+      ctx.fillRect(xOfMin(t0), y0, xOfMin(t1) - xOfMin(t0), y1 - y0);
+    }
+    if (s.commute > 0) {
+      ctx.fillStyle = pat;
+      const c0 = Math.max(0, plan.start - s.commute), c1 = Math.min(1440, plan.end + s.commute);
+      ctx.fillRect(xOfMin(c0), y0, xOfMin(plan.start) - xOfMin(c0), y1 - y0);
+      ctx.fillRect(xOfMin(plan.end), y0, xOfMin(c1) - xOfMin(plan.end), y1 - y0);
+    }
+    /* edge lines on every span boundary (siesta gap gets its own edges) */
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash(s.dash || []);
+    for (const [t0, t1] of plan.spans) {
+      for (const t of [t0, t1]) {
+        if (t <= 0 || t >= 1440) continue;
+        ctx.beginPath(); ctx.moveTo(xOfMin(t), y0); ctx.lineTo(xOfMin(t), y1); ctx.stroke();
+      }
+    }
+    if (s.commute > 0) {
+      ctx.setLineDash([2, 4]);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(255,255,255,0.65)";
+      for (const t of [Math.max(0, plan.start - s.commute), Math.min(1440, plan.end + s.commute)]) {
+        ctx.beginPath(); ctx.moveTo(xOfMin(t), y0); ctx.lineTo(xOfMin(t), y1); ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+  }
+  /* vertical band label hugging the start-time line at the top of the first run */
+  if (runs.length) {
+    const r = runs[0];
+    const y0 = T + (r.first - 1) / days * plotH;
+    ctx.save();
+    ctx.translate(xOfMin(r.plan.start) + 9, y0 + 8);
+    ctx.rotate(Math.PI / 2);
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 4;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(s.label, 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* ---------------- legend gradient ---------------- */
+function drawLegendGradient() {
+  const c = $("legendGrad");
+  const g = c.getContext("2d");
+  const w = c.width, h = c.height;
+  const altHi = 30, altLo = -22;
+  for (let x = 0; x < w; x++) {
+    const alt = altHi + (altLo - altHi) * (x / (w - 1));
+    const col = skyColor(alt);
+    g.fillStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`;
+    g.fillRect(x, 0, 1, h);
+  }
+  g.strokeStyle = "rgba(255,255,255,0.7)";
+  for (const alt of [-0.833, -6, -12, -18]) {
+    const x = Math.round((alt - altHi) / (altLo - altHi) * (w - 1)) + 0.5;
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+  }
+}
+
+/* ---------------- stats & table ---------------- */
+function renderStats(p, recs, days) {
+  const el = $("stats");
+  el.innerHTML = "";
+  function tile(label, value, sub) {
+    const t = document.createElement("div"); t.className = "tile";
+    const l = document.createElement("div"); l.className = "t-label"; l.textContent = label;
+    const v = document.createElement("div"); v.className = "t-value"; v.textContent = value;
+    const s = document.createElement("div"); s.className = "t-sub"; s.textContent = sub;
+    t.append(l, v, s); el.appendChild(t);
+  }
+  let maxD = null, minD = null;
+  for (let d = 1; d <= days; d++) {
+    if (maxD === null || recs[d].dayLen > recs[maxD].dayLen) maxD = d;
+    if (minD === null || recs[d].dayLen < recs[minD].dayLen) minD = d;
+  }
+  tile("Longest day", fmtDur(recs[maxD].dayLen), fmtDoy(p.year, maxD) + " · sunrise " + (recs[maxD].official.rise !== null ? fmtClock(recs[maxD].official.rise) : "—"));
+  tile("Shortest day", fmtDur(recs[minD].dayLen), fmtDoy(p.year, minD) + " · sunset " + (recs[minD].official.set !== null ? fmtClock(recs[minD].official.set) : "—"));
+
+  for (const s of p.schedules) {
+    if (!s.on) continue;
+    let total = 0, darkDep = 0, darkRet = 0;
+    const depTimes = new Set(), retTimes = new Set();
+    for (let d = 1; d <= days; d++) {
+      const plan = s.dayPlan(d);
+      if (!plan) continue;
+      total++;
+      const r = recs[d].official;
+      const dep = plan.start - s.commute, ret = plan.end + s.commute;
+      depTimes.add(fmtClock(dep)); retTimes.add(fmtClock(ret));
+      const noSun = r.always === "down";
+      if (noSun || r.always !== "up" && (dep < r.rise || dep > r.set)) darkDep++;
+      if (noSun || r.always !== "up" && (ret > r.set || ret < r.rise)) darkRet++;
+    }
+    const dayWord = s.key === "school" ? "school days" : "days";
+    tile(s.label + ": dark departures", String(darkDep), "of " + total + " " + dayWord + " · out the door " + [...depTimes].join(" / "));
+    tile(s.label + ": dark returns", String(darkRet), "of " + total + " " + dayWord + " · home " + [...retTimes].join(" / "));
+  }
+}
+
+function renderTable(p, recs, days) {
+  const tb = $("suntable").querySelector("tbody");
+  tb.innerHTML = "";
+  const fmt = t => t === null ? "—" : fmtClock(t);
+  for (let m = 0; m < 12; m++) {
+    for (const day of [1, 15]) {
+      const doy = doyOf(p.year, m, day);
+      if (doy > days) continue;
+      const r = recs[doy];
+      const cells = [MONTHS[m] + " " + day, fmt(r.civil.rise), fmt(r.official.rise), fmt(((r.noon % 1440) + 1440) % 1440),
+                     fmt(r.official.set), fmt(r.civil.set), fmtDur(r.dayLen), r.dst ? "✓" : ""];
+      const tr = document.createElement("tr");
+      cells.forEach(c => { const td = document.createElement("td"); td.textContent = c; tr.appendChild(td); });
+      tb.appendChild(tr);
+    }
+  }
+}
+
+function updateSuncalcLink(p) {
+  const d = new Date();
+  const ymd = p.year + "." + String(d.getMonth() + 1).padStart(2, "0") + "." + String(d.getDate()).padStart(2, "0");
+  $("suncalcLink").href = `https://www.suncalc.org/#/${p.lat.toFixed(4)},${p.lon.toFixed(4)},10/${ymd}/12:00/1/3`;
+}
+
+/* ---------------- hover layer ---------------- */
+function phaseName(alt) {
+  if (alt >= 6) return "Daylight";
+  if (alt >= -0.833) return "Golden hour";
+  if (alt >= -6) return "Civil twilight";
+  if (alt >= -12) return "Nautical twilight";
+  if (alt >= -18) return "Astronomical twilight";
+  return "Night";
+}
+canvas.addEventListener("pointermove", e => {
+  if (!state) return;
+  const rect = canvas.getBoundingClientRect();
+  const cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+  const { left, top, w, h } = state.plot;
+  if (cx < left || cx > left + w || cy < top || cy > top + h) { hideHover(); return; }
+  const p = state.params, days = p.days;
+  const mn = (cx - left) / w * 1440;
+  const doy = Math.min(days, Math.max(1, Math.floor((cy - top) / h * days) + 1));
+  const rec = state.recs[doy];
+  const alt = altDegAt(rec, mn);
+  const r = rec.official;
+
+  xh.style.display = yh.style.display = "block";
+  xh.style.left = cx + "px"; xh.style.top = top + "px"; xh.style.height = h + "px";
+  yh.style.top = cy + "px"; yh.style.left = left + "px"; yh.style.width = w + "px";
+
+  tooltip.innerHTML = "";
+  const head = document.createElement("div"); head.className = "tt-head";
+  head.textContent = fmtDoy(p.year, doy) + " · " + fmtClock(mn) + (rec.dst ? " (DST)" : "");
+  const phase = document.createElement("div"); phase.className = "tt-phase";
+  phase.textContent = phaseName(alt) + " · sun " + (alt >= 0 ? "+" : "") + alt.toFixed(1) + "°";
+  const sunline = document.createElement("div");
+  sunline.textContent = r.always === "up" ? "Sun up all day" : r.always === "down" ? "Sun down all day"
+    : "Sun " + fmtClock(r.rise) + " – " + fmtClock(r.set) + " (" + fmtDur(rec.dayLen) + ")";
+  const noonline = document.createElement("div");
+  noonline.textContent = "Solar noon " + fmtClock(((rec.noon % 1440) + 1440) % 1440);
+  tooltip.append(head, phase, sunline, noonline);
+  if ($("moonOn").checked) {
+    const dm = dSinceJ2000(p.year, doy, mn, rec.tzEff);
+    const malt = moonAltRad(dm, p.lat, p.lon) * DEG;
+    const ph = moonPhase(dm);
+    const mline = document.createElement("div");
+    mline.textContent = "Moon " + (malt >= 0 ? "up (+" + malt.toFixed(0) + "°)" : "down") + " · " + Math.round(ph.frac * 100) + "% lit · " + (ph.bright >= 0.995 ? "full" : Math.round(ph.bright * 100) + "% of full") + " brightness";
+    tooltip.appendChild(mline);
+  }
+  for (const s of p.schedules) {
+    const plan = s.dayPlan(doy);
+    if (!plan) continue;
+    const inCore = plan.spans.some(([t0, t1]) => mn >= t0 && mn <= t1);
+    const inSiesta = !inCore && mn > plan.start && mn < plan.end;
+    const inCommute = !inCore && !inSiesta && mn >= plan.start - s.commute && mn <= plan.end + s.commute;
+    if (inCore || inSiesta || inCommute) {
+      const d = document.createElement("div"); d.className = "tt-sched";
+      d.textContent = s.label + (inSiesta ? " siesta" : inCommute ? " commute" : " hours");
+      tooltip.appendChild(d);
+    }
+  }
+  tooltip.style.display = "block";
+  const ttw = tooltip.offsetWidth, tth = tooltip.offsetHeight;
+  let tx = cx + 16, ty = cy + 14;
+  if (tx + ttw > rect.width - 4) tx = cx - ttw - 16;
+  if (ty + tth > rect.height - 4) ty = cy - tth - 14;
+  tooltip.style.left = tx + "px"; tooltip.style.top = ty + "px";
+});
+function hideHover() { tooltip.style.display = "none"; xh.style.display = yh.style.display = "none"; }
+canvas.addEventListener("pointerleave", hideHover);
+
+/* ---------------- reactivity ---------------- */
+new ResizeObserver(requestRender).observe(wrap);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", requestRender);
+new MutationObserver(requestRender).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+requestRender();
+</script>
+
+</body>
+</html>
