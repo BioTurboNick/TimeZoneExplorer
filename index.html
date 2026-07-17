@@ -864,28 +864,35 @@ function render() {
       if (!run || cut) { run = { d0: d, d1: d }; runs.push(run); }
       else run.d1 = d;
     }
+    /* At a pinch-off vertex the set time sits ~24h above the rise time
+       (dusk past midnight vs dawn after midnight): the same clock moment in
+       different branches. Shift the set side down by that whole-day branch
+       difference so the join lands at the vertex, not across the chart. */
+    const kAt = d => Math.round((recs[d][key].set - recs[d][key].rise) / 1440);
     for (const dx of [-plotW, 0, plotW]) {
       const rp = d => [xOfMin(recs[d][key].rise) + dx, yOfDoy(d)];
-      const sp = d => [xOfMin(recs[d][key].set) + dx, yOfDoy(d)];
+      const sp = (d, k) => [xOfMin(recs[d][key].set - 1440 * k) + dx, yOfDoy(d)];
       ctx.beginPath();
       for (const r of runs) {
         const joinStart = r.d0 > 1 && recs[r.d0 - 1][key].rise === null && recs[r.d0].tzEff === recs[r.d0 - 1].tzEff;
         const joinEnd = r.d1 < days && recs[r.d1 + 1][key].rise === null && recs[r.d1].tzEff === recs[r.d1 + 1].tzEff;
         let p;
         if (joinEnd) {
+          const k = kAt(r.d1);
           p = rp(r.d0); ctx.moveTo(p[0], p[1]);
           for (let d = r.d0 + 1; d <= r.d1; d++) { p = rp(d); ctx.lineTo(p[0], p[1]); }
-          for (let d = r.d1; d >= r.d0; d--) { p = sp(d); ctx.lineTo(p[0], p[1]); }
-          if (joinStart) ctx.closePath();
+          for (let d = r.d1; d >= r.d0; d--) { p = sp(d, k); ctx.lineTo(p[0], p[1]); }
+          if (joinStart && kAt(r.d0) === k) ctx.closePath();
         } else if (joinStart) {
-          p = sp(r.d1); ctx.moveTo(p[0], p[1]);
-          for (let d = r.d1 - 1; d >= r.d0; d--) { p = sp(d); ctx.lineTo(p[0], p[1]); }
+          const k = kAt(r.d0);
+          p = sp(r.d1, k); ctx.moveTo(p[0], p[1]);
+          for (let d = r.d1 - 1; d >= r.d0; d--) { p = sp(d, k); ctx.lineTo(p[0], p[1]); }
           for (let d = r.d0; d <= r.d1; d++) { p = rp(d); ctx.lineTo(p[0], p[1]); }
         } else {
           p = rp(r.d0); ctx.moveTo(p[0], p[1]);
           for (let d = r.d0 + 1; d <= r.d1; d++) { p = rp(d); ctx.lineTo(p[0], p[1]); }
-          p = sp(r.d0); ctx.moveTo(p[0], p[1]);
-          for (let d = r.d0 + 1; d <= r.d1; d++) { p = sp(d); ctx.lineTo(p[0], p[1]); }
+          p = sp(r.d0, 0); ctx.moveTo(p[0], p[1]);
+          for (let d = r.d0 + 1; d <= r.d1; d++) { p = sp(d, 0); ctx.lineTo(p[0], p[1]); }
         }
       }
       ctx.stroke();
