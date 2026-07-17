@@ -302,7 +302,7 @@
       <span class="lkey"><span class="swatch school"></span>school</span>
       <span class="lkey"><span class="chip commute"></span>commute</span>
       <span class="lkey"><span class="chip dst"></span>DST in effect (left edge)</span>
-      <label class="switch" style="margin-left:auto"><input type="checkbox" id="moonOn" checked> moonlight</label>
+      <label class="switch" style="margin-left:auto"><input type="checkbox" id="moonOn"> moonlight</label>
     </figcaption>
   </figure>
 
@@ -559,8 +559,9 @@ function pathOf(pts, proj, close) {
 let selectedDot = null;
 function selectCity(c, dot) {
   $("lat").value = c[1]; $("lon").value = c[2]; $("tz").value = c[3];
-  $("dstMode").value = c[4] ? "never" : "observed";
-  $("cityName").textContent = c[0];
+  /* DST mode is left alone so cities compare under identical settings;
+     the header notes when the real place opts out */
+  $("cityName").textContent = c[0] + (c[4] ? " · no DST observed here" : "");
   if (selectedDot) selectedDot.classList.remove("sel");
   selectedDot = dot;
   if (dot) dot.classList.add("sel");
@@ -596,7 +597,7 @@ function clearCitySelection() {
   svgEl("path", { d: pathOf(GEO.us48, proj48, true), class: "outline" }, svg);
   for (const [lab, lon, lat] of ZONE_LABELS) {
     const [x, y] = proj48(lon, lat);
-    const t = svgEl("text", { x: x.toFixed(1), y: (y - 3).toFixed(1), class: "zlabel", "text-anchor": "middle" }, svg);
+    const t = svgEl("text", { x: x.toFixed(1), y: Math.max(14, y - 3).toFixed(1), class: "zlabel", "text-anchor": "middle" }, svg);
     t.textContent = lab;
   }
 
@@ -1032,29 +1033,39 @@ function drawLegendGradient() {
   const c = $("legendGrad");
   const g = c.getContext("2d");
   const w = c.width, h = c.height;
-  const altHi = 30, altLo = -22;
+  /* fixed band proportions: day and night each double a twilight band */
+  const SEGS = [[30, -0.833, 2], [-0.833, -6, 1], [-6, -12, 1], [-12, -18, 1], [-18, -22, 2]];
+  const NAMES = ["day", "civil", "naut.", "astro.", "night"];
+  const total = SEGS.reduce((s, e) => s + e[2], 0);
   for (let x = 0; x < w; x++) {
-    const alt = altHi + (altLo - altHi) * (x / (w - 1));
+    let pos = x / (w - 1) * total;
+    let alt = SEGS[SEGS.length - 1][1];
+    for (const [a0, a1, wt] of SEGS) {
+      if (pos <= wt) { alt = a0 + (a1 - a0) * (pos / wt); break; }
+      pos -= wt;
+    }
     const col = skyColor(alt);
     g.fillStyle = `rgb(${col[0] | 0},${col[1] | 0},${col[2] | 0})`;
     g.fillRect(x, 0, 1, h);
   }
   g.strokeStyle = "rgba(255,255,255,0.7)";
-  for (const alt of [-0.833, -6, -12, -18]) {
-    const x = Math.round((alt - altHi) / (altLo - altHi) * (w - 1)) + 0.5;
+  let acc = 0;
+  for (let i = 0; i < SEGS.length - 1; i++) {
+    acc += SEGS[i][2];
+    const x = Math.round(acc / total * (w - 1)) + 0.5;
     g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
   }
-  /* labels anchored at the center of each band */
+  /* labels centered in each band */
   const ticks = $("gradTicks");
   ticks.innerHTML = "";
-  for (const [lab, alt] of [["day", 15], ["civil", -3.4], ["naut.", -9], ["astro.", -15], ["night", -20]]) {
+  acc = 0;
+  NAMES.forEach((lab, i) => {
     const s = document.createElement("span");
     s.textContent = lab;
-    const pct = (altHi - alt) / (altHi - altLo) * 100;
-    if (pct > 94) { s.style.right = "0"; s.style.transform = "none"; }
-    else s.style.left = pct + "%";
+    s.style.left = (acc + SEGS[i][2] / 2) / total * 100 + "%";
+    acc += SEGS[i][2];
     ticks.appendChild(s);
-  }
+  });
 }
 
 /* ---------------- stats & table ---------------- */
