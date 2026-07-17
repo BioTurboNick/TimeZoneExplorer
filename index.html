@@ -848,32 +848,55 @@ function render() {
   }
   ctx.restore();
 
-  /* --- twilight boundary contours --- */
-  function strokeEventCurve(key, which, style, width) {
+  /* --- twilight boundary contours ---
+     Each zenith's rise & set form one level-set contour. Where the band
+     pinches off (sun never reaching that depression, or never rising to it)
+     the two sides join through the vertex instead of stopping mid-air.
+     Times stay unwrapped, and the path is stroked at x offsets of ±24h, so
+     curves run continuously across the midnight seam. */
+  function strokeEventCurve(key, style, width) {
     ctx.strokeStyle = style; ctx.lineWidth = width;
-    ctx.beginPath();
-    let pen = false, prev = null;
+    const runs = [];
+    let run = null;
     for (let d = 1; d <= days; d++) {
-      const ev = recs[d][key];
-      let t = ev[which];
-      if (t === null) { pen = false; prev = null; continue; }
-      t = ((t % 1440) + 1440) % 1440;
-      const x = xOfMin(t), y = yOfDoy(d);
-      if (pen && d > 1 && recs[d].tzEff !== recs[d - 1].tzEff) pen = false;   // DST is a true break
-      if (pen && prev !== null && Math.abs(t - prev) > 300) pen = false;
-      if (!pen) { ctx.moveTo(x, y); pen = true; } else ctx.lineTo(x, y);
-      prev = t;
+      if (recs[d][key].rise === null) { run = null; continue; }
+      const cut = d > 1 && recs[d].tzEff !== recs[d - 1].tzEff;   // DST is a true break
+      if (!run || cut) { run = { d0: d, d1: d }; runs.push(run); }
+      else run.d1 = d;
     }
-    ctx.stroke();
+    for (const dx of [-plotW, 0, plotW]) {
+      const rp = d => [xOfMin(recs[d][key].rise) + dx, yOfDoy(d)];
+      const sp = d => [xOfMin(recs[d][key].set) + dx, yOfDoy(d)];
+      ctx.beginPath();
+      for (const r of runs) {
+        const joinStart = r.d0 > 1 && recs[r.d0 - 1][key].rise === null && recs[r.d0].tzEff === recs[r.d0 - 1].tzEff;
+        const joinEnd = r.d1 < days && recs[r.d1 + 1][key].rise === null && recs[r.d1].tzEff === recs[r.d1 + 1].tzEff;
+        let p;
+        if (joinEnd) {
+          p = rp(r.d0); ctx.moveTo(p[0], p[1]);
+          for (let d = r.d0 + 1; d <= r.d1; d++) { p = rp(d); ctx.lineTo(p[0], p[1]); }
+          for (let d = r.d1; d >= r.d0; d--) { p = sp(d); ctx.lineTo(p[0], p[1]); }
+          if (joinStart) ctx.closePath();
+        } else if (joinStart) {
+          p = sp(r.d1); ctx.moveTo(p[0], p[1]);
+          for (let d = r.d1 - 1; d >= r.d0; d--) { p = sp(d); ctx.lineTo(p[0], p[1]); }
+          for (let d = r.d0; d <= r.d1; d++) { p = rp(d); ctx.lineTo(p[0], p[1]); }
+        } else {
+          p = rp(r.d0); ctx.moveTo(p[0], p[1]);
+          for (let d = r.d0 + 1; d <= r.d1; d++) { p = rp(d); ctx.lineTo(p[0], p[1]); }
+          p = sp(r.d0); ctx.moveTo(p[0], p[1]);
+          for (let d = r.d0 + 1; d <= r.d1; d++) { p = sp(d); ctx.lineTo(p[0], p[1]); }
+        }
+      }
+      ctx.stroke();
+    }
   }
   ctx.save();
   ctx.beginPath(); ctx.rect(L, T, plotW, plotH); ctx.clip();
   for (const key of ["civil", "nautical", "astro"]) {
-    strokeEventCurve(key, "rise", "rgba(255,255,255,0.20)", 1);
-    strokeEventCurve(key, "set", "rgba(255,255,255,0.20)", 1);
+    strokeEventCurve(key, "rgba(255,255,255,0.20)", 1);
   }
-  strokeEventCurve("official", "rise", "rgba(255,255,255,0.38)", 1);
-  strokeEventCurve("official", "set", "rgba(255,255,255,0.38)", 1);
+  strokeEventCurve("official", "rgba(255,255,255,0.38)", 1);
 
   /* --- solar noon --- */
   ctx.lineCap = "round";
