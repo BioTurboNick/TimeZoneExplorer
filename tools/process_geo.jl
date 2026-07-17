@@ -2,8 +2,9 @@
 # city picker in index.html.
 #
 # Inputs (place in the work directory, default = this script's directory):
-#   countries50m.geojson  https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson
-#   timezones10m.geojson  https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_time_zones.geojson
+#   countries50m.geojson   https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson
+#   timezones10m.geojson   https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_time_zones.geojson
+#   statelines50m.geojson  https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_1_states_provinces_lines.geojson
 #
 # Usage:
 #   julia process_geo.jl [workdir]
@@ -189,9 +190,31 @@ function main()
     end
     println("zone points total: $npts")
 
+    println("Parsing state boundary lines...")
+    sl = JSON.parsefile(joinpath(SP, "statelines50m.geojson"))
+    states = String[]
+    spts = 0
+    for f in sl["features"]
+        adm0 = get(f["properties"], "ADM0_NAME", get(f["properties"], "adm0_name", ""))
+        adm0 == "United States of America" || continue
+        geomf = f["geometry"]
+        lines = geomf["type"] == "MultiLineString" ? geomf["coordinates"] : [geomf["coordinates"]]
+        for line in lines
+            pts = topts(line)
+            (x0, y0, x1, y1) = ringbbox(pts)
+            (x1 < -126 || x0 > -66 || y1 < 23.5 || y0 > 50) && continue
+            s = densify(simplify(pts, 0.05))
+            length(s) < 2 && continue
+            push!(states, ringjs(s))
+            spts += length(s)
+        end
+    end
+    println("state lines: $(length(states)) ($spts pts)")
+
     js = "const GEO={us48:" * ringjs(l48s) *
          ",ak:" * ringjs(aks) *
          ",hi:[" * join((ringjs(r) for r in his), ",") * "]" *
+         ",states:[" * join(states, ",") * "]" *
          ",zones:{m5:[" * join(zones[5], ",") * "],m6:[" * join(zones[6], ",") *
          "],m7:[" * join(zones[7], ",") * "],m8:[" * join(zones[8], ",") * "]}};"
     write(joinpath(SP, "geo.js"), js)
