@@ -869,30 +869,71 @@ function render() {
        different branches. Shift the set side down by that whole-day branch
        difference so the join lands at the vertex, not across the chart. */
     const kAt = d => Math.round((recs[d][key].set - recs[d][key].rise) / 1440);
+    const zen = ZEN[key];
+    function eventsFrac(dfrac, tzEff) {
+      const rec = solarDay(p.year, dfrac, p.lat, p.lon, tzEff);
+      const cosH = (Math.cos(zen * RAD) - rec.a) / rec.b;
+      if (cosH > 1 || cosH < -1) return null;
+      const H = Math.acos(cosH) * DEG;
+      return { rise: rec.noon - 4 * H, set: rec.noon + 4 * H };
+    }
+    /* rounded cap: locate the exact fractional day where the band pinches
+       off, then sample toward it so the join follows the true curve */
+    function vertexCap(dEdge, dir) {
+      const tzEff = recs[dEdge].tzEff;
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 22; i++) {
+        const mid = (lo + hi) / 2;
+        if (eventsFrac(dEdge + dir * mid, tzEff)) lo = mid; else hi = mid;
+      }
+      const pts = [];
+      for (const u of [0.45, 0.72, 0.88, 0.96, 0.99]) {
+        const df = dEdge + dir * lo * u;
+        const ev = eventsFrac(df, tzEff);
+        if (ev) pts.push({ d: df, rise: ev.rise, set: ev.set });
+      }
+      const rec = solarDay(p.year, dEdge + dir * lo, p.lat, p.lon, tzEff);
+      const cosH = (Math.cos(zen * RAD) - rec.a) / rec.b;
+      const H = cosH <= -1 ? 180 : cosH >= 1 ? 0 : Math.acos(cosH) * DEG;
+      pts.push({ d: dEdge + dir * lo, rise: rec.noon - 4 * H, set: rec.noon + 4 * H });
+      return pts;
+    }
+    for (const r of runs) {
+      r.joinStart = r.d0 > 1 && recs[r.d0 - 1][key].rise === null && recs[r.d0].tzEff === recs[r.d0 - 1].tzEff;
+      r.joinEnd = r.d1 < days && recs[r.d1 + 1][key].rise === null && recs[r.d1].tzEff === recs[r.d1 + 1].tzEff;
+      r.capStart = r.joinStart ? vertexCap(r.d0, -1) : null;
+      r.capEnd = r.joinEnd ? vertexCap(r.d1, 1) : null;
+      r.kStart = r.joinStart ? kAt(r.d0) : 0;
+      r.kEnd = r.joinEnd ? kAt(r.d1) : 0;
+    }
     for (const dx of [-plotW, 0, plotW]) {
-      const rp = d => [xOfMin(recs[d][key].rise) + dx, yOfDoy(d)];
-      const sp = (d, k) => [xOfMin(recs[d][key].set - 1440 * k) + dx, yOfDoy(d)];
+      const X = t => xOfMin(t) + dx;
       ctx.beginPath();
       for (const r of runs) {
-        const joinStart = r.d0 > 1 && recs[r.d0 - 1][key].rise === null && recs[r.d0].tzEff === recs[r.d0 - 1].tzEff;
-        const joinEnd = r.d1 < days && recs[r.d1 + 1][key].rise === null && recs[r.d1].tzEff === recs[r.d1 + 1].tzEff;
-        let p;
-        if (joinEnd) {
-          const k = kAt(r.d1);
-          p = rp(r.d0); ctx.moveTo(p[0], p[1]);
-          for (let d = r.d0 + 1; d <= r.d1; d++) { p = rp(d); ctx.lineTo(p[0], p[1]); }
-          for (let d = r.d1; d >= r.d0; d--) { p = sp(d, k); ctx.lineTo(p[0], p[1]); }
-          if (joinStart && kAt(r.d0) === k) ctx.closePath();
-        } else if (joinStart) {
-          const k = kAt(r.d0);
-          p = sp(r.d1, k); ctx.moveTo(p[0], p[1]);
-          for (let d = r.d1 - 1; d >= r.d0; d--) { p = sp(d, k); ctx.lineTo(p[0], p[1]); }
-          for (let d = r.d0; d <= r.d1; d++) { p = rp(d); ctx.lineTo(p[0], p[1]); }
+        if (r.joinEnd) {
+          const k = r.kEnd;
+          ctx.moveTo(X(recs[r.d0][key].rise), yOfDoy(r.d0));
+          for (let d = r.d0 + 1; d <= r.d1; d++) ctx.lineTo(X(recs[d][key].rise), yOfDoy(d));
+          for (const cp of r.capEnd) ctx.lineTo(X(cp.rise), yOfDoy(cp.d));
+          for (let i = r.capEnd.length - 2; i >= 0; i--) ctx.lineTo(X(r.capEnd[i].set - 1440 * k), yOfDoy(r.capEnd[i].d));
+          for (let d = r.d1; d >= r.d0; d--) ctx.lineTo(X(recs[d][key].set - 1440 * k), yOfDoy(d));
+          if (r.joinStart && r.kStart === k) {
+            for (const cp of r.capStart) ctx.lineTo(X(cp.set - 1440 * k), yOfDoy(cp.d));
+            for (let i = r.capStart.length - 2; i >= 0; i--) ctx.lineTo(X(r.capStart[i].rise), yOfDoy(r.capStart[i].d));
+            ctx.closePath();
+          }
+        } else if (r.joinStart) {
+          const k = r.kStart;
+          ctx.moveTo(X(recs[r.d1][key].set - 1440 * k), yOfDoy(r.d1));
+          for (let d = r.d1 - 1; d >= r.d0; d--) ctx.lineTo(X(recs[d][key].set - 1440 * k), yOfDoy(d));
+          for (const cp of r.capStart) ctx.lineTo(X(cp.set - 1440 * k), yOfDoy(cp.d));
+          for (let i = r.capStart.length - 2; i >= 0; i--) ctx.lineTo(X(r.capStart[i].rise), yOfDoy(r.capStart[i].d));
+          for (let d = r.d0; d <= r.d1; d++) ctx.lineTo(X(recs[d][key].rise), yOfDoy(d));
         } else {
-          p = rp(r.d0); ctx.moveTo(p[0], p[1]);
-          for (let d = r.d0 + 1; d <= r.d1; d++) { p = rp(d); ctx.lineTo(p[0], p[1]); }
-          p = sp(r.d0, 0); ctx.moveTo(p[0], p[1]);
-          for (let d = r.d0 + 1; d <= r.d1; d++) { p = sp(d, 0); ctx.lineTo(p[0], p[1]); }
+          ctx.moveTo(X(recs[r.d0][key].rise), yOfDoy(r.d0));
+          for (let d = r.d0 + 1; d <= r.d1; d++) ctx.lineTo(X(recs[d][key].rise), yOfDoy(d));
+          ctx.moveTo(X(recs[r.d0][key].set), yOfDoy(r.d0));
+          for (let d = r.d0 + 1; d <= r.d1; d++) ctx.lineTo(X(recs[d][key].set), yOfDoy(d));
         }
       }
       ctx.stroke();
