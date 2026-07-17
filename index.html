@@ -96,6 +96,7 @@
   .usmap .city { fill: var(--accent); stroke: rgba(0,0,0,0.35); stroke-width: 1; cursor: pointer; r: 5; }
   .usmap .city:hover, .usmap .city:focus-visible { r: 7.5; }
   .usmap .city.sel { fill: #ffffff; stroke: var(--accent); stroke-width: 3; r: 6.5; }
+  .usmap .custom { fill: #3fc9e0; stroke: rgba(0,0,0,0.45); stroke-width: 1.2; pointer-events: none; }
   .ctl-group.loc input[type="number"] { width: 70px; }
   #cityName { color: var(--accent); font-weight: 650; text-transform: none; letter-spacing: 0; font-size: 12.5px; }
 
@@ -527,11 +528,19 @@ function albersProj(p1, p2, l0, f0) {
   const n = (Math.sin(p1 * RAD) + Math.sin(p2 * RAD)) / 2;
   const C = Math.cos(p1 * RAD) ** 2 + 2 * n * Math.sin(p1 * RAD);
   const r0 = Math.sqrt(C - 2 * n * Math.sin(f0 * RAD)) / n;
-  return (lon, lat) => {
+  const fwd = (lon, lat) => {
     const rho = Math.sqrt(Math.max(0, C - 2 * n * Math.sin(lat * RAD))) / n;
     const th = n * (lon - l0) * RAD;
     return [rho * Math.sin(th), -(r0 - rho * Math.cos(th))];
   };
+  fwd.invert = (x, y) => {
+    const yr = y + r0;                     // = rho * cos(theta)
+    const rho = Math.hypot(x, yr);
+    const th = Math.atan2(x, yr);
+    const sinf = (C - (rho * n) ** 2) / (2 * n);
+    return [l0 + th * DEG / n, Math.asin(Math.max(-1, Math.min(1, sinf))) * DEG];
+  };
+  return fwd;
 }
 /* scale+center a raw projection into a pixel box, based on the extent of `pts` */
 function fitProj(proj, pts, box) {
@@ -543,7 +552,9 @@ function fitProj(proj, pts, box) {
   const s = Math.min(box.w / (x1 - x0), box.h / (y1 - y0));
   const ox = box.x + (box.w - (x1 - x0) * s) / 2 - x0 * s;
   const oy = box.y + (box.h - (y1 - y0) * s) / 2 - y0 * s;
-  return (lon, lat) => { const [x, y] = proj(lon, lat); return [x * s + ox, y * s + oy]; };
+  const fit = (lon, lat) => { const [x, y] = proj(lon, lat); return [x * s + ox, y * s + oy]; };
+  if (proj.invert) fit.invert = (X, Y) => proj.invert((X - ox) / s, (Y - oy) / s);
+  return fit;
 }
 const SVGNS = "http://www.w3.org/2000/svg";
 function svgEl(tag, attrs, parent) {
@@ -557,6 +568,7 @@ function pathOf(pts, proj, close) {
 }
 
 let selectedDot = null;
+let placeCustom = () => {}, hideCustom = () => {};   // bound in buildMap
 function selectCity(c, dot) {
   $("lat").value = c[1]; $("lon").value = c[2]; $("tz").value = c[3];
   /* DST mode is left alone so cities compare under identical settings;
@@ -565,12 +577,14 @@ function selectCity(c, dot) {
   if (selectedDot) selectedDot.classList.remove("sel");
   selectedDot = dot;
   if (dot) dot.classList.add("sel");
+  hideCustom();
   requestRender();
 }
 function clearCitySelection() {
   if (selectedDot) selectedDot.classList.remove("sel");
   selectedDot = null;
   $("cityName").textContent = "Custom";
+  placeCustom();
 }
 ["lat", "lon", "tz"].forEach(id => $(id).addEventListener("input", clearCitySelection));
 
@@ -579,7 +593,9 @@ function clearCitySelection() {
   const proj48 = fitProj(albersProj(29.5, 45.5, -96, 37.5), GEO.us48, { x: 12, y: 16, w: 456, h: 262 });
   const AK_BOX = { x: 8, y: 216, w: 108, h: 84 }, HI_BOX = { x: 128, y: 260, w: 86, h: 42 };
   const projAK = fitProj(albersProj(55, 65, -154, 63), GEO.ak, { x: AK_BOX.x + 4, y: AK_BOX.y + 20, w: AK_BOX.w - 8, h: AK_BOX.h - 24 });
-  const projHI = fitProj((lon, lat) => [lon, -lat], GEO.hi.flat(), { x: HI_BOX.x + 8, y: HI_BOX.y + 18, w: HI_BOX.w - 16, h: HI_BOX.h - 22 });
+  const eqProj = (lon, lat) => [lon, -lat];
+  eqProj.invert = (x, y) => [x, -y];
+  const projHI = fitProj(eqProj, GEO.hi.flat(), { x: HI_BOX.x + 8, y: HI_BOX.y + 18, w: HI_BOX.w - 16, h: HI_BOX.h - 22 });
   const ringsPath = (rings, proj) => rings.map(r => pathOf(r, proj, true)).join("");
 
   const defs = svgEl("defs", {}, svg);
@@ -621,6 +637,57 @@ function clearCitySelection() {
     dot.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectCity(c, dot); } });
     if (c[0] === "Boston") { selectedDot = dot; dot.classList.add("sel"); }
   }
+
+  /* --- custom locations: click anywhere, or type a lat/lon --- */
+  const customDot = svgEl("circle", { class: "custom", r: 5.5, style: "display:none" }, svg);
+  const inBox = (b, x, y) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+  function zoneOffsetAt(lon, lat) {
+    const inRing = ring => {
+      let ins = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j];
+        if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) ins = !ins;
+      }
+      return ins;
+    };
+    for (const [key, off] of [["m8", -8], ["m7", -7], ["m6", -6], ["m5", -5]]) {
+      let inside = false;
+      for (const ring of GEO.zones[key]) if (inRing(ring)) inside = !inside;
+      if (inside) return off;
+    }
+    return null;
+  }
+  placeCustom = () => {
+    const lat = +$("lat").value, lon = +$("lon").value;
+    let pt;
+    if (lat > 50 && lon < -128) pt = projAK(lon, lat);
+    else if (lat > 17 && lat < 23.5 && lon > -162 && lon < -152) pt = projHI(lon, lat);
+    else pt = proj48(lon, lat);
+    if (pt && pt[0] >= 0 && pt[0] <= 480 && pt[1] >= 0 && pt[1] <= 312) {
+      customDot.setAttribute("cx", pt[0].toFixed(1));
+      customDot.setAttribute("cy", pt[1].toFixed(1));
+      customDot.style.display = "";
+    } else customDot.style.display = "none";
+  };
+  hideCustom = () => { customDot.style.display = "none"; };
+  svg.addEventListener("click", e => {
+    if (e.target.classList && e.target.classList.contains("city")) return;
+    const rect = svg.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) / rect.width * 480;
+    const my = (e.clientY - rect.top) / rect.height * 312;
+    let ll, tz;
+    if (inBox(AK_BOX, mx, my)) { ll = projAK.invert(mx, my); tz = -9; }
+    else if (inBox(HI_BOX, mx, my)) { ll = projHI.invert(mx, my); tz = -10; }
+    else { ll = proj48.invert(mx, my); tz = zoneOffsetAt(ll[0], ll[1]); }
+    $("lat").value = ll[1].toFixed(2);
+    $("lon").value = ll[0].toFixed(2);
+    if (tz !== null && tz !== undefined) $("tz").value = tz;
+    if (selectedDot) selectedDot.classList.remove("sel");
+    selectedDot = null;
+    $("cityName").textContent = "Custom";
+    placeCustom();
+    requestRender();
+  });
 })();
 
 document.querySelectorAll(".controls input, .controls select").forEach(el =>
