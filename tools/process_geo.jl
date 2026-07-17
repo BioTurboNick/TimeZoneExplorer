@@ -98,6 +98,25 @@ function cliprect(pts::Vector{Pt}, minx, miny, maxx, maxy)
     poly
 end
 
+"""
+Insert points so no segment spans more than `maxd` degrees. Long straight
+segments in lon/lat (the 49th-parallel border, meridian boundaries) must be
+densified: projected parallels are arcs, and a single long chord can cut
+several pixels into the neighboring country.
+"""
+function densify(pts::Vector{Pt}, maxd::Float64=1.0)
+    out = Pt[pts[1]]
+    for i in 2:length(pts)
+        x1, y1 = pts[i-1]; x2, y2 = pts[i]
+        n = ceil(Int, max(abs(x2 - x1), abs(y2 - y1)) / maxd)
+        for k in 1:max(n, 1)
+            t = k / max(n, 1)
+            push!(out, (x1 + t * (x2 - x1), y1 + t * (y2 - y1)))
+        end
+    end
+    out
+end
+
 function ringjs(pts::Vector{Pt})
     io = IOBuffer()
     print(io, "[")
@@ -134,8 +153,8 @@ function main()
     end
     println("raw: lower48 $(length(lower48)), AK $(length(ak)), HI rings $(length(hi))")
 
-    l48s = simplify(lower48, 0.04)
-    aks = simplify(ak, 0.09)
+    l48s = densify(simplify(lower48, 0.04))
+    aks = densify(simplify(ak, 0.09))
     his = [simplify(r, 0.015) for r in hi]
     filter!(r -> length(r) >= 4, his)
     println("simplified: lower48 $(length(l48s)), AK $(length(aks)), HI rings $(length(his)) ($(sum(length, his)) pts)")
@@ -159,7 +178,7 @@ function main()
             (x1 < -126 || x0 > -66 || y1 < 23.5 || y0 > 50) && continue
             c = cliprect(pts, -126.0, 23.5, -66.0, 50.0)
             length(c) < 4 && continue
-            s = simplify(c, 0.04)
+            s = densify(simplify(c, 0.04))
             length(s) < 4 && continue
             push!(zones[-zi], ringjs(s))
             npts += length(s)
