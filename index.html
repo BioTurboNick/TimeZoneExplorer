@@ -988,6 +988,16 @@ function render() {
             for (const cp of r.capStart) ctx.lineTo(X(cp.set - 1440 * k), yOfDoy(cp.d));
             for (let i = r.capStart.length - 2; i >= 0; i--) ctx.lineTo(X(r.capStart[i].rise), yOfDoy(r.capStart[i].d));
             ctx.closePath();
+          } else if (r.joinStart) {
+            /* start and end pinch in different 24h branches (polar night at
+               one end, midnight sun at the other): draw the start cap as its
+               own subpath in its own branch; the ±24h stroke copies keep the
+               set side visually continuous into it */
+            const ks = r.kStart;
+            ctx.moveTo(X(recs[r.d0][key].set - 1440 * ks), yOfDoy(r.d0));
+            for (const cp of r.capStart) ctx.lineTo(X(cp.set - 1440 * ks), yOfDoy(cp.d));
+            for (let i = r.capStart.length - 2; i >= 0; i--) ctx.lineTo(X(r.capStart[i].rise), yOfDoy(r.capStart[i].d));
+            ctx.lineTo(X(recs[r.d0][key].rise), yOfDoy(r.d0));
           }
         } else if (r.joinStart) {
           const k = r.kStart;
