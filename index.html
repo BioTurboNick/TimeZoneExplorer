@@ -117,6 +117,7 @@
   #dstBar .ghost { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0; pointer-events: none; }
   #dstBar .handle-line { stroke: var(--accent); stroke-width: 2; }
   #dstBar .handle-grip { fill: var(--accent); }
+  #dstBar .dfltmark { fill: var(--ink-2); opacity: 0.7; }
   .dstbar-legend { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .dstbar-legend b { color: var(--ink); font-weight: 600; }
 
@@ -228,7 +229,7 @@
         </label>
       </div>
       <div class="dstbar-wrap" id="dstBarWrap">
-        <svg id="dstBar" viewBox="0 0 300 46" tabindex="0" role="slider"
+        <svg id="dstBar" viewBox="0 0 300 48" tabindex="0" role="slider"
              aria-label="Daylight saving period. Click or drag a handle onto a week; DST begins and ends on that week's Sunday."></svg>
         <div class="dstbar-legend">
           <span>DST begins <b id="dstStartLabel">—</b></span>
@@ -788,12 +789,14 @@ function clearCitySelection() {
    and weeks (secondary). Click or drag a handle onto a week and DST
    starts/ends on that week's Sunday. Rules are stored as {month, nth Sunday}
    so they re-resolve to the right date when the year changes. */
-let dstStartRule = { month: 2, nth: 2 };    // 2nd Sunday of March (US)
-let dstEndRule   = { month: 10, nth: 1 };   // 1st Sunday of November (US)
+const DST_STD_START = { month: 2, nth: 2 };   // US standard: 2nd Sunday of March
+const DST_STD_END   = { month: 10, nth: 1 };  // US standard: 1st Sunday of November
+let dstStartRule = { ...DST_STD_START };
+let dstEndRule   = { ...DST_STD_END };
 let dstLastHandle = "start";
 let dstGhost = null;
 
-const DB = { W: 300, H: 46, PAD: 6, trackY: 20, trackH: 18 };
+const DB = { W: 300, H: 48, PAD: 6, trackY: 20, trackH: 18 };
 const dbInner = () => DB.W - 2 * DB.PAD;
 function dbCurYear() { return Math.max(1900, Math.min(2100, +$("year").value || 2026)); }
 function dbX(doy, days) { return DB.PAD + (doy - 1) / days * dbInner(); }
@@ -843,11 +846,21 @@ function renderDstBar() {
     t.textContent = MONTHS[m][0];
   }
 
-  dstGhost = mk("line", { x1: 0, y1: y0 - 6, x2: 0, y2: y1 + 3, class: "ghost" });
+  dstGhost = mk("line", { x1: 0, y1: y0 - 6, x2: 0, y2: y1 + 2, class: "ghost" });
+
+  /* darker reference arrows below the bar at the US-standard dates, so the
+     defaults stay visible even after the handles are dragged elsewhere */
+  const dflt = (doy, title) => {
+    const g = mk("g", { transform: `translate(${x(doy).toFixed(2)},0)` });
+    svgEl("path", { d: `M-3,${y1 + 8} L3,${y1 + 8} L0,${y1 + 3} Z`, class: "dfltmark" }, g);
+    svgEl("title", {}, g).textContent = title;
+  };
+  dflt(ruleToDoy(DST_STD_START, year), "US standard start · 2nd Sunday of March");
+  dflt(ruleToDoy(DST_STD_END, year), "US standard end · 1st Sunday of November");
 
   const handle = doy => {
     const g = mk("g", { transform: `translate(${x(doy).toFixed(2)},0)` });
-    svgEl("line", { x1: 0, y1: y0 - 7, x2: 0, y2: y1 + 4, class: "handle-line" }, g);
+    svgEl("line", { x1: 0, y1: y0 - 7, x2: 0, y2: y1 + 2, class: "handle-line" }, g);
     svgEl("path", { d: `M-4,${y0 - 7} L4,${y0 - 7} L0,${y0 - 1} Z`, class: "handle-grip" }, g);
   };
   handle(sD); handle(eD);
