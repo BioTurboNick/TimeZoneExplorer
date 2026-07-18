@@ -157,7 +157,12 @@ function main()
 
     l48s = densify(simplify(lower48, 0.04))
     aks = densify(simplify(ak, 0.09))
-    his = [simplify(r, 0.015) for r in hi]
+    # A coarser tolerance here folded Oahu's coastline into a
+    # self-intersecting notch near Pearl Harbor that excluded Honolulu from
+    # its own island polygon (point-in-polygon test used for the no-DST
+    # region) - keep this tight enough to stay a simple (non-self-intersecting)
+    # polygon around the real coastline.
+    his = [simplify(r, 0.004) for r in hi]
     filter!(r -> length(r) >= 4, his)
     println("simplified: lower48 $(length(l48s)), AK $(length(aks)), HI rings $(length(his)) ($(sum(length, his)) pts)")
 
