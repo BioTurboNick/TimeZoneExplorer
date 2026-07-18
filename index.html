@@ -272,9 +272,13 @@
              aria-label="Work hours. Click or drag the handles to set the start and end of the working day."></svg>
         <div class="dstbar-legend"><span>Hours <b id="workHoursLabel">—</b></span></div>
       </div>
-      <div class="row" style="justify-content: space-between">
-        <label class="fld">Commute, min <input type="number" id="workCommute" class="narrow" min="0" max="240" step="5" value="30"></label>
-        <label class="switch" style="align-self: flex-end; padding-bottom: 5px"><input type="checkbox" id="seasonalOn"> seasonal hours</label>
+      <div class="rangebar-wrap">
+        <svg id="workCommuteBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+             aria-label="Work commute, one way. Drag the handle to set 0 to 2 hours."></svg>
+        <div class="dstbar-legend">
+          <span>Commute <b id="workCommuteLabel">—</b></span>
+          <label class="switch"><input type="checkbox" id="seasonalOn"> seasonal hours</label>
+        </div>
       </div>
       <div class="seasonal-fields" id="seasonalFields">
         <div class="rangebar-wrap">
@@ -312,8 +316,10 @@
              aria-label="School year. Click or drag the handles to set the first and last day of the school year."></svg>
         <div class="dstbar-legend"><span>School year <b id="schoolYearLabel">—</b></span></div>
       </div>
-      <div class="row">
-        <label class="fld">Commute, min <input type="number" id="schoolCommute" class="narrow" min="0" max="240" step="5" value="20"></label>
+      <div class="rangebar-wrap">
+        <svg id="schoolCommuteBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+             aria-label="School commute, one way. Drag the handle to set 0 to 2 hours."></svg>
+        <div class="dstbar-legend"><span>Commute <b id="schoolCommuteLabel">—</b></span></div>
       </div>
     </div>
   </section>
@@ -1005,6 +1011,51 @@ function makeRangeBar(o) {
   return { render };
 }
 
+/* single-handle variant of the range bar (same visuals), for a lone value
+   like the commute length; the band fills from lo to the value. */
+function makeSlider(o) {
+  const svg = $(o.svgId);
+  const inner = RB.W - 2 * RB.PAD, span = o.hi - o.lo;
+  const x = v => RB.PAD + (v - o.lo) / span * inner;
+  const valAt = clientX => {
+    const rect = svg.getBoundingClientRect();
+    const v = o.lo + ((clientX - rect.left) / rect.width * RB.W - RB.PAD) / inner * span;
+    return Math.max(o.lo, Math.min(o.hi, o.snap(v)));
+  };
+  let dragging = false;
+  function render() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const mk = (t, a) => svgEl(t, a, svg);
+    const y0 = RB.trackY, y1 = RB.trackY + RB.trackH;
+    mk("rect", { x: RB.PAD, y: y0, width: inner, height: RB.trackH, rx: 3, class: "track" });
+    for (const t of o.ticks()) {
+      const xx = x(t.v).toFixed(2);
+      mk("line", { x1: xx, y1: t.major ? y0 : y0 + 2, x2: xx, y2: t.major ? y1 : y1 - 2, class: t.major ? "mdiv" : "wtick" });
+      if (t.label != null) { const el = mk("text", { x: xx, y: 12, class: "mlabel", "text-anchor": t.anchor || "middle" }); el.textContent = t.label; }
+    }
+    const v = o.state.value;
+    mk("rect", { x: RB.PAD, y: y0, width: Math.max(0, x(v) - RB.PAD).toFixed(2), height: RB.trackH, class: "band" });
+    const g = mk("g", { transform: `translate(${x(v).toFixed(2)},0)` });
+    svgEl("line", { x1: 0, y1: y0 - 7, x2: 0, y2: y1 + 2, class: "handle-line" }, g);
+    svgEl("path", { d: `M-4,${y0 - 7} L4,${y0 - 7} L0,${y0 - 1} Z`, class: "handle-grip" }, g);
+    if (o.labelId) $(o.labelId).textContent = o.fmt(v);
+  }
+  function set(v) { o.state.value = v; render(); o.onChange && o.onChange(); requestRender(); }
+  svg.addEventListener("pointerdown", e => { dragging = true; try { svg.setPointerCapture(e.pointerId); } catch (_) {} set(valAt(e.clientX)); e.preventDefault(); });
+  svg.addEventListener("pointermove", e => { if (dragging) set(valAt(e.clientX)); });
+  const rel = e => { if (dragging) { dragging = false; try { svg.releasePointerCapture(e.pointerId); } catch (_) {} } };
+  svg.addEventListener("pointerup", rel);
+  svg.addEventListener("pointercancel", rel);
+  svg.addEventListener("keydown", e => {
+    const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    set(o.snap(o.state.value + dir * o.step));
+  });
+  render();
+  return { render };
+}
+
 /* work/school hours are minutes-past-midnight; the school year is a
    day-of-year span. All three are read directly by readParams(). */
 const CDAYS = isLeap(APP_YEAR) ? 366 : 365;
@@ -1018,6 +1069,8 @@ const workSummer   = { start: 540, end: 1020 };   // 9:00 – 17:00
 const siesta       = { start: 780, end: 900 };    // 13:00 – 15:00
 const schoolYear   = { start: doyOf(APP_YEAR, 8, 1), end: doyOf(APP_YEAR, 5, 15) };   // Sep 1 – Jun 15
 const summerPeriod = { start: snapWeek(doyOf(APP_YEAR, 3, 15)), end: snapWeek(doyOf(APP_YEAR, 8, 15)) };  // ~Apr 15 – Sep 15
+const workCommute   = { value: 30 };   // minutes, one way
+const schoolCommute = { value: 20 };
 
 const hourTicks = () => {
   const out = [];
@@ -1047,6 +1100,22 @@ const monthWeekTicks = () => {
   for (let d = nthWeekdayDoy(APP_YEAR, 0, 0, 1); d <= CDAYS; d += 7) out.push({ v: d });
   return out.concat(monthTicks());
 };
+/* commute slider: 0-120 min, minor ticks every 15 min, hour labels */
+const commuteTicks = () => {
+  const out = [];
+  for (let m = 0; m <= 120; m += 15) {
+    const major = m % 60 === 0;
+    const t = { v: m, major };
+    if (major) { t.label = m === 0 ? "0" : (m / 60) + "h"; t.anchor = m === 0 ? "start" : m === 120 ? "end" : "middle"; }
+    out.push(t);
+  }
+  return out;
+};
+function fmtCommute(m) {
+  if (m === 0) return "none";
+  const h = Math.floor(m / 60), mm = m % 60;
+  return (h ? h + " h" + (mm ? " " : "") : "") + (mm || !h ? mm + " min" : "");
+}
 const timeBarOpts = (svgId, state, labelId, onChange) => ({
   svgId, state, labelId, lo: 0, hi: 1440, step: 30,
   snap: v => Math.round(v / 30) * 30, ticks: hourTicks, fmt: fmtClock, onChange,
@@ -1066,6 +1135,12 @@ makeRangeBar({
   lo: 1, hi: CDAYS + 1, step: 7, snap: snapWeek, ticks: monthWeekTicks,
   fmt: d => fmtDoy(APP_YEAR, d), onChange: null,
 });
+const commuteOpts = (svgId, state, labelId) => ({
+  svgId, state, labelId, lo: 0, hi: 120, step: 5,
+  snap: v => Math.round(v / 5) * 5, ticks: commuteTicks, fmt: fmtCommute, onChange: null,
+});
+makeSlider(commuteOpts("workCommuteBar", workCommute, "workCommuteLabel"));
+makeSlider(commuteOpts("schoolCommuteBar", schoolCommute, "schoolCommuteLabel"));
 
 document.querySelectorAll(".controls input, .controls select").forEach(el =>
   el.addEventListener("input", requestRender));
@@ -1120,10 +1195,10 @@ function readParams() {
 
   const schedules = [
     { key: "work", label: "Work", on: $("workOn").checked,
-      commute: Math.max(0, +$("workCommute").value || 0), dash: null,
+      commute: workCommute.value, dash: null,
       dayPlan: doy => $("workOn").checked ? (inSummer(doy) ? sumPlan : winPlan) : null },
     { key: "school", label: "School", on: $("schoolOn").checked,
-      commute: Math.max(0, +$("schoolCommute").value || 0), dash: [7, 5],
+      commute: schoolCommute.value, dash: [7, 5],
       dayPlan: doy => ($("schoolOn").checked && inSchoolYear(doy)) ? schPlan : null },
   ];
   return { year, lat, lon, tz, dstMode, dstActive, days, schedules };
