@@ -5,6 +5,7 @@
 #   countries50m.geojson   https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson
 #   timezones10m.geojson   https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_time_zones.geojson
 #   statelines50m.geojson  https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_1_states_provinces_lines.geojson
+#   states50m.geojson      https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_1_states_provinces.geojson
 #
 # Usage:
 #   julia process_geo.jl [workdir]
@@ -211,7 +212,16 @@ function main()
     end
     println("state lines: $(length(states)) ($spts pts)")
 
+    println("Extracting Arizona (opts out of DST)...")
+    statepolys = JSON.parsefile(joinpath(SP, "states50m.geojson"))
+    az = only(f for f in statepolys["features"] if get(f["properties"], "name", "") == "Arizona")
+    azgeom = az["geometry"]
+    azpolys = azgeom["type"] == "MultiPolygon" ? azgeom["coordinates"] : [azgeom["coordinates"]]
+    azring = densify(simplify(topts(azpolys[1][1]), 0.01))
+    println("AZ ring: $(length(azring)) pts")
+
     js = "const GEO={us48:" * ringjs(l48s) *
+         ",az:" * ringjs(azring) *
          ",ak:" * ringjs(aks) *
          ",hi:[" * join((ringjs(r) for r in his), ",") * "]" *
          ",states:[" * join(states, ",") * "]" *
