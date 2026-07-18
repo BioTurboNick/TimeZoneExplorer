@@ -101,8 +101,8 @@
   .loc-name-wrap { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; text-transform: none; letter-spacing: 0; }
   #cityName { color: var(--accent); font-weight: 650; font-size: 12.5px; }
   #noDstBadge { font-size: 9px; font-weight: 700; letter-spacing: 0.05em; color: var(--ink-3); background: var(--chip-bg); border: 1px solid var(--hairline); border-radius: 4px; padding: 1px 5px; }
-  .usmap .nodst-hatch { stroke: none; }
-  .usmap .nodst-outline { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2 2; pointer-events: none; }
+  .usmap .nodst-hatch { stroke: none; pointer-events: none; }
+  .usmap .nodst-outline { fill: none; stroke: var(--ink-2); stroke-width: 1.4; stroke-dasharray: 3 3; opacity: 0.65; pointer-events: none; }
 
   .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); cursor: pointer; text-transform: none; letter-spacing: 0; font-weight: 500; }
   .switch input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
@@ -594,13 +594,13 @@ function regionAt(lon, lat) {
 }
 let selectedDot = null;
 let placeCustom = () => {}, hideCustom = () => {};   // bound in buildMap
-let showNoDstRegion = () => {}, hideNoDstRegion = () => {};   // bound in buildMap
 function applyNoDstFor(lon, lat) {
   const region = regionAt(lon, lat);
   /* visibility, not display: the badge always reserves its line so the
-     header height — and the map below it — never shifts */
+     header height — and the map below it — never shifts. The AZ/HI hatch
+     itself is a static map fact (drawn once in buildMap), not tied to
+     selection, so there's nothing else to toggle here. */
   $("noDstBadge").style.visibility = region ? "visible" : "hidden";
-  if (region) showNoDstRegion(region); else hideNoDstRegion();
 }
 function selectCity(c, dot) {
   $("lat").value = c[1]; $("lon").value = c[2]; $("tz").value = c[3];
@@ -675,7 +675,7 @@ function clearCitySelection() {
   const clip = svgEl("clipPath", { id: "us48clip" }, defs);
   svgEl("path", { d: pathOf(GEO.us48, proj48, true) }, clip);
   const hatchPat = svgEl("pattern", { id: "noDstHatch", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, defs);
-  svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 6, style: "stroke:var(--accent); stroke-width:2; stroke-opacity:0.5" }, hatchPat);
+  svgEl("line", { x1: 0, y1: 0, x2: 0, y2: 6, style: "stroke:var(--ink-2); stroke-width:1.6; stroke-opacity:0.55" }, hatchPat);
 
   /* real zone polygons + state lines, edge-stroked zones, clipped to the outline */
   const bands = svgEl("g", { "clip-path": "url(#us48clip)" }, svg);
@@ -701,21 +701,13 @@ function clearCitySelection() {
   svgEl("path", { d: pathOf(GEO.ak, projAK, true), class: "outline", style: "fill:rgba(140,120,215,0.28)" }, svg);
   svgEl("path", { d: ringsPath(GEO.hi, projHI), class: "outline", style: "fill:rgba(190,120,160,0.35); stroke-width:0.7" }, svg);
 
-  /* DST-exempt region overlay: hatched fill + dashed outline, shown for
-     whichever region the selected city belongs to (Arizona, Hawaii) */
-  const noDstG = svgEl("g", { style: "display:none", id: "noDstG" }, svg);
-  const noDstAZ = svgEl("g", { id: "noDstAZ" }, noDstG);
-  svgEl("path", { d: pathOf(GEO.az, proj48, true), class: "nodst-hatch", fill: "url(#noDstHatch)" }, noDstAZ);
-  svgEl("path", { d: pathOf(GEO.az, proj48, true), class: "nodst-outline" }, noDstAZ);
-  const noDstHI = svgEl("g", { id: "noDstHI" }, noDstG);
-  svgEl("path", { d: ringsPath(GEO.hi, projHI), class: "nodst-hatch", fill: "url(#noDstHatch)" }, noDstHI);
-  svgEl("path", { d: ringsPath(GEO.hi, projHI), class: "nodst-outline" }, noDstHI);
-  showNoDstRegion = key => {
-    noDstG.style.display = "";
-    noDstAZ.style.display = key === "az" ? "" : "none";
-    noDstHI.style.display = key === "hi" ? "" : "none";
-  };
-  hideNoDstRegion = () => { noDstG.style.display = "none"; };
+  /* DST-exempt regions (Arizona, Hawaii): a dull, always-on hatch + outline —
+     a standing map fact, not a selection highlight */
+  const noDstG = svgEl("g", { id: "noDstG" }, svg);
+  svgEl("path", { d: pathOf(GEO.az, proj48, true), class: "nodst-hatch", fill: "url(#noDstHatch)" }, noDstG);
+  svgEl("path", { d: pathOf(GEO.az, proj48, true), class: "nodst-outline" }, noDstG);
+  svgEl("path", { d: ringsPath(GEO.hi, projHI), class: "nodst-hatch", fill: "url(#noDstHatch)" }, noDstG);
+  svgEl("path", { d: ringsPath(GEO.hi, projHI), class: "nodst-outline" }, noDstG);
 
   /* city dots */
   for (const c of CITIES) {
