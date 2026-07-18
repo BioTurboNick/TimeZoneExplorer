@@ -109,6 +109,8 @@
   .dstbar-year { font-size: 14px; font-weight: 650; color: var(--ink); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
   .dstbar-wrap.disabled { opacity: 0.4; }
   .dstbar-wrap.disabled .rangebar { cursor: default; }
+  .rangebar-wrap.off .rangebar { opacity: 0.4; pointer-events: none; }
+  .rangebar-wrap.off .dstbar-legend b { opacity: 0.4; }
   .rangebar { width: 100%; height: auto; display: block; touch-action: none; cursor: pointer; border-radius: 4px; }
   .rangebar .mlabel { font-size: 8.5px; fill: var(--ink-3); font-weight: 600; }
   .rangebar .mdiv { stroke: var(--ink-2); stroke-width: 0.7; opacity: 0.4; }
@@ -251,30 +253,23 @@
         <label class="switch" style="align-self: flex-end; padding-bottom: 5px"><input type="checkbox" id="seasonalOn"> seasonal hours</label>
       </div>
       <div class="seasonal-fields" id="seasonalFields">
-        <div class="row">
-          <label class="fld">Summer start <input type="time" id="workSumStart" value="08:00"></label>
-          <label class="fld">Summer end <input type="time" id="workSumEnd" value="17:00"></label>
+        <div class="rangebar-wrap">
+          <svg id="workSummerBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+               aria-label="Summer work hours. Click or drag the handles to set the start and end of the summer working day."></svg>
+          <div class="dstbar-legend"><span>Summer hours <b id="workSummerLabel">—</b></span></div>
         </div>
-        <div class="row">
-          <label class="fld">Summer period
-            <span class="row" style="gap:4px; flex-wrap: nowrap">
-              <select id="sumFromMonth" class="compact"></select>
-              <input type="number" id="sumFromDay" class="xnarrow" min="1" max="31" value="1">
-              <span style="color:var(--ink-3)">to</span>
-              <select id="sumToMonth" class="compact"></select>
-              <input type="number" id="sumToDay" class="xnarrow" min="1" max="31" value="30">
-            </span>
-          </label>
+        <div class="rangebar-wrap">
+          <svg id="summerPeriodBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+               aria-label="Summer period. Click or drag the handles to set the first and last day of the summer schedule."></svg>
+          <div class="dstbar-legend"><span>Summer period <b id="summerPeriodLabel">—</b></span></div>
         </div>
-        <div class="row">
-          <label class="fld">Siesta (summer only)
-            <span class="row" style="gap:6px; flex-wrap: nowrap">
-              <input type="checkbox" id="siestaOn" checked style="accent-color: var(--accent); width: 15px; height: 15px; margin: 0; align-self: center;">
-              <input type="time" id="siestaStart" value="13:00">
-              <span style="color:var(--ink-3)">to</span>
-              <input type="time" id="siestaEnd" value="15:00">
-            </span>
-          </label>
+        <div class="rangebar-wrap" id="siestaWrap">
+          <svg id="siestaBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+               aria-label="Summer siesta. Click or drag the handles to set the start and end of the mid-day break."></svg>
+          <div class="dstbar-legend">
+            <label class="switch"><input type="checkbox" id="siestaOn" checked> siesta</label>
+            <span><b id="siestaLabel">—</b></span>
+          </div>
         </div>
       </div>
     </div>
@@ -506,8 +501,6 @@ function fillSelect(sel, opts, selected) {
     sel.appendChild(o);
   }
 }
-const MONTH_OPTS = MONTHS.map((m, i) => [i, m]);
-fillSelect($("sumFromMonth"), MONTH_OPTS, 5); fillSelect($("sumToMonth"), MONTH_OPTS, 8);
 
 /* ---------------- US map city picker ---------------- */
 /* [name, lat, lon, standard UTC offset, no-DST?] — thinned so dots don't collide */
@@ -990,9 +983,12 @@ function makeRangeBar(o) {
 /* work/school hours are minutes-past-midnight; the school year is a
    day-of-year span. All three are read directly by readParams(). */
 const CDAYS = isLeap(APP_YEAR) ? 366 : 365;
-const workHours   = { start: 540, end: 1020 };  // 9:00 – 17:00
-const schoolHours = { start: 480, end: 900 };    // 8:00 – 15:00
-const schoolYear  = { start: doyOf(APP_YEAR, 8, 1), end: doyOf(APP_YEAR, 5, 15) };  // Sep 1 – Jun 15
+const workHours    = { start: 540, end: 1020 };  // 9:00 – 17:00
+const schoolHours  = { start: 480, end: 900 };    // 8:00 – 15:00
+const workSummer   = { start: 480, end: 1020 };   // 8:00 – 17:00
+const siesta       = { start: 780, end: 900 };    // 13:00 – 15:00
+const schoolYear   = { start: doyOf(APP_YEAR, 8, 1), end: doyOf(APP_YEAR, 5, 15) };   // Sep 1 – Jun 15
+const summerPeriod = { start: doyOf(APP_YEAR, 5, 1), end: doyOf(APP_YEAR, 8, 30) };   // Jun 1 – Sep 30
 
 const hourTicks = () => {
   const out = [];
@@ -1016,29 +1012,32 @@ const monthTicks = () => {
   }
   return out;
 };
-const timeBarOpts = (svgId, state, labelId) => ({
-  svgId, state, labelId, lo: 0, hi: 1440, step: 15,
-  snap: v => Math.round(v / 5) * 5, ticks: hourTicks, fmt: fmtClock, onChange: null,
+const timeBarOpts = (svgId, state, labelId, onChange) => ({
+  svgId, state, labelId, lo: 0, hi: 1440, step: 30,
+  snap: v => Math.round(v / 30) * 30, ticks: hourTicks, fmt: fmtClock, onChange,
+});
+const calBarOpts = (svgId, state, labelId) => ({
+  svgId, state, labelId, lo: 1, hi: CDAYS + 1, step: 7,
+  snap: v => Math.max(1, Math.min(CDAYS, Math.round(v))), ticks: monthTicks,
+  fmt: d => fmtDoy(APP_YEAR, d), onChange: null,
 });
 makeRangeBar(timeBarOpts("workBar", workHours, "workHoursLabel"));
 makeRangeBar(timeBarOpts("schoolBar", schoolHours, "schoolHoursLabel"));
-makeRangeBar({
-  svgId: "schoolYearBar", state: schoolYear, labelId: "schoolYearLabel",
-  lo: 1, hi: CDAYS + 1, step: 7, snap: v => Math.max(1, Math.min(CDAYS, Math.round(v))),
-  ticks: monthTicks, fmt: d => fmtDoy(APP_YEAR, d), onChange: null,
-});
+makeRangeBar(calBarOpts("schoolYearBar", schoolYear, "schoolYearLabel"));
+makeRangeBar(timeBarOpts("workSummerBar", workSummer, "workSummerLabel"));
+makeRangeBar(timeBarOpts("siestaBar", siesta, "siestaLabel"));
+makeRangeBar(calBarOpts("summerPeriodBar", summerPeriod, "summerPeriodLabel"));
 
 document.querySelectorAll(".controls input, .controls select").forEach(el =>
   el.addEventListener("input", requestRender));
 $("seasonalOn").addEventListener("change", () =>
   $("seasonalFields").classList.toggle("open", $("seasonalOn").checked));
+const syncSiesta = () => $("siestaWrap").classList.toggle("off", !$("siestaOn").checked);
+$("siestaOn").addEventListener("change", syncSiesta);
+syncSiesta();
 $("moonOn").addEventListener("change", requestRender);
 
 /* ---------------- parameter snapshot ---------------- */
-function timeToMin(v, fallback) {
-  if (!v || !/^\d{1,2}:\d{2}$/.test(v)) return fallback;
-  const [h, m] = v.split(":").map(Number); return h * 60 + m;
-}
 function readParams() {
   const year = APP_YEAR;
   const lat = Math.max(-89.9, Math.min(89.9, +$("lat").value || 0));
@@ -1062,14 +1061,9 @@ function readParams() {
     if (dstStart < dstEnd) return doy >= dstStart && doy < dstEnd;
     return doy >= dstStart || doy < dstEnd;   // southern-hemisphere style wrap
   }
-  function rangeDoys(fromMonthId, fromDayId, toMonthId, toDayId) {
-    const from = doyOf(year, +$(fromMonthId).value, Math.min(31, Math.max(1, +$(fromDayId).value || 1)));
-    const to   = doyOf(year, +$(toMonthId).value,   Math.min(31, Math.max(1, +$(toDayId).value || 1)));
-    return doy => (from <= to ? (doy >= from && doy <= to) : (doy >= from || doy <= to));
-  }
-  const syF = schoolYear.start, syT = schoolYear.end;
-  const inSchoolYear = doy => (syF <= syT ? (doy >= syF && doy <= syT) : (doy >= syF || doy <= syT));
-  const inSummer = rangeDoys("sumFromMonth", "sumFromDay", "sumToMonth", "sumToDay");
+  const inRange = (from, to) => doy => (from <= to ? (doy >= from && doy <= to) : (doy >= from || doy <= to));
+  const inSchoolYear = inRange(schoolYear.start, schoolYear.end);
+  const inSummer = inRange(summerPeriod.start, summerPeriod.end);
 
   /* a plan is one day's working hours: outer start/end plus core spans (split by a siesta) */
   function mkPlan(start, end, siesta) {
@@ -1081,8 +1075,8 @@ function readParams() {
   }
   const winPlan = mkPlan(workHours.start, workHours.end, null);
   const seasonal = $("seasonalOn").checked;
-  const sumPlan = !seasonal ? winPlan : mkPlan(timeToMin($("workSumStart").value, 480), timeToMin($("workSumEnd").value, 1020),
-    $("siestaOn").checked ? [timeToMin($("siestaStart").value, 780), timeToMin($("siestaEnd").value, 900)] : null);
+  const sumPlan = !seasonal ? winPlan
+    : mkPlan(workSummer.start, workSummer.end, $("siestaOn").checked ? [siesta.start, siesta.end] : null);
   const schPlan = mkPlan(schoolHours.start, schoolHours.end, null);
 
   const schedules = [
