@@ -19,6 +19,8 @@
     --field-border: rgba(28, 26, 21, 0.18);
     --chip-bg: #f1efe7;
     --focus: #b06f10;
+    --pie-day: #bcd6f0;
+    --pie-dark: #26365a;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
@@ -34,6 +36,8 @@
       --field-border: rgba(255, 255, 255, 0.14);
       --chip-bg: #202636;
       --focus: #f2b84b;
+      --pie-day: #6f9fd4;
+      --pie-dark: #38477a;
       color-scheme: dark;
     }
   }
@@ -49,6 +53,8 @@
     --field-border: rgba(255, 255, 255, 0.14);
     --chip-bg: #202636;
     --focus: #f2b84b;
+    --pie-day: #40567e;
+    --pie-dark: #9db6e0;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -159,12 +165,29 @@
   .lkey .chip.commute { background: repeating-linear-gradient(45deg, rgba(0,0,0,0.5) 0 2px, rgba(200,200,200,0.65) 2px 4px); }
   .lkey .chip.dst { background: #f2b84b; }
 
-  /* ---- stat tiles ---- */
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
-  .tile { background: var(--card); border: 1px solid var(--hairline); border-radius: 10px; padding: 12px 14px; }
-  .tile .t-label { font-size: 11px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-3); }
-  .tile .t-value { font-size: 26px; font-weight: 650; letter-spacing: -0.01em; margin: 2px 0 0; color: var(--ink); }
-  .tile .t-sub { font-size: 11.5px; color: var(--ink-2); }
+  /* ---- chart row + dark-commute pie panels ---- */
+  .chart-row { display: flex; gap: 12px; align-items: flex-start; }
+  .chart-row .chart-card { flex: 1 1 auto; min-width: 0; }
+  .dark-panels { display: flex; flex-direction: column; gap: 12px; flex: 0 0 100px; max-width: 100px; }
+  .dark-panels:empty { display: none; }
+  .dark-card { background: var(--card); border: 1px solid var(--hairline); border-radius: 11px; padding: 10px 6px 8px; display: flex; flex-direction: column; gap: 6px; }
+  .dark-card .dark-title { font-size: 12.5px; font-weight: 650; color: var(--ink); text-align: center; line-height: 1.1; }
+  .dark-card .dark-subtitle { font-size: 8.5px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-3); text-align: center; margin-top: -3px; }
+  .dark-card .pies { display: flex; flex-direction: column; align-items: center; gap: 9px; }
+  .pie-item { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+  .pie { width: 76px; height: 76px; display: block; }
+  .pie-track { fill: none; stroke: var(--pie-day); stroke-width: 5.2; }
+  .pie-fill { fill: none; stroke: var(--pie-dark); stroke-width: 5.2; stroke-linecap: round; }
+  .pie-num { font: 650 12px system-ui, sans-serif; fill: var(--ink); }
+  .pie-kind { font-size: 10.5px; font-weight: 600; color: var(--ink-2); line-height: 1.2; }
+  .pie-sub { font-size: 10px; color: var(--ink-3); line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .dark-card .dark-total { font-size: 10px; color: var(--ink-3); text-align: center; font-variant-numeric: tabular-nums; margin-top: 1px; }
+  @media (max-width: 760px) {
+    .chart-row { flex-direction: column; }
+    .dark-panels { flex: none; max-width: none; flex-direction: row; flex-wrap: wrap; }
+    .dark-card { flex: 1 1 200px; }
+    .dark-card .pies { flex-direction: row; gap: 6px; }
+  }
 
   /* ---- table ---- */
   details.data-table { background: var(--card); border: 1px solid var(--hairline); border-radius: 10px; padding: 0; overflow: hidden; }
@@ -294,6 +317,7 @@
     </div>
   </section>
 
+  <div class="chart-row">
   <figure class="chart-card">
     <div class="chart-wrap" id="chartWrap">
       <canvas id="chart" aria-label="Daylight across the year: horizontal axis is local clock time, vertical axis is day of year; color shows sun above horizon, twilight stages, and night. Details available in the data table below."></canvas>
@@ -314,8 +338,8 @@
       <label class="switch" style="margin-left:auto"><input type="checkbox" id="moonOn"> moonlight</label>
     </figcaption>
   </figure>
-
-  <section class="stats" id="stats" aria-label="Summary statistics"></section>
+  <aside class="dark-panels" id="darkPanels" aria-label="Dark commute summary"></aside>
+  </div>
 
   <details class="data-table">
     <summary>Sun data table — 1st &amp; 15th of each month</summary>
@@ -1444,7 +1468,7 @@ function render() {
   ctx.strokeRect(L + 0.5, T + 0.5, plotW - 1, plotH - 1);
 
   drawLegendGradient();
-  renderStats(p, recs, days);
+  renderDarkPanels(p, recs, days);
   renderTable(p, recs, days);
   updateSuncalcLink(p);
   renderDstBar();
@@ -1569,24 +1593,38 @@ function drawLegendGradient() {
   });
 }
 
-/* ---------------- stats & table ---------------- */
-function renderStats(p, recs, days) {
-  const el = $("stats");
+/* ---------------- dark-commute pie panels & table ---------------- */
+function renderDarkPanels(p, recs, days) {
+  const el = $("darkPanels");
   el.innerHTML = "";
-  function tile(label, value, sub) {
-    const t = document.createElement("div"); t.className = "tile";
-    const l = document.createElement("div"); l.className = "t-label"; l.textContent = label;
-    const v = document.createElement("div"); v.className = "t-value"; v.textContent = value;
-    const s = document.createElement("div"); s.className = "t-sub"; s.textContent = sub;
-    t.append(l, v, s); el.appendChild(t);
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const mkSvg = (tag, attrs, parent) => {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    parent.appendChild(e); return e;
+  };
+  /* one donut: fraction of days whose commute crosses into darkness. r chosen
+     so the circumference is 100, letting stroke-dasharray read as a percent. */
+  function pie(parent, count, total, kind, timeText) {
+    const frac = total ? count / total : 0;
+    const item = document.createElement("figure"); item.className = "pie-item";
+    const svg = mkSvg("svg", { class: "pie", viewBox: "0 0 42 42", role: "img",
+      "aria-label": `${count} of ${total} ${kind}` }, item);
+    const R = 15.915, C = { cx: 21, cy: 21, r: R };
+    mkSvg("circle", { ...C, class: "pie-track" }, svg);
+    if (frac > 0)
+      mkSvg("circle", { ...C, class: "pie-fill",
+        "stroke-dasharray": `${(frac * 100).toFixed(2)} ${(100 - frac * 100).toFixed(2)}`,
+        "stroke-dashoffset": 25, transform: "rotate(-1 21 21)" }, svg);
+    const num = mkSvg("text", { x: 21, y: 21, class: "pie-num",
+      "text-anchor": "middle", "dominant-baseline": "central" }, svg);
+    num.textContent = String(count);
+    const kindEl = document.createElement("div"); kindEl.className = "pie-kind"; kindEl.textContent = kind;
+    const subEl = document.createElement("div"); subEl.className = "pie-sub";
+    subEl.textContent = timeText.replace(/ (am|pm)\b/g, " $1");   // keep "5:30 pm" from orphaning "pm"
+    item.append(kindEl, subEl);
+    parent.appendChild(item);
   }
-  let maxD = null, minD = null;
-  for (let d = 1; d <= days; d++) {
-    if (maxD === null || recs[d].dayLen > recs[maxD].dayLen) maxD = d;
-    if (minD === null || recs[d].dayLen < recs[minD].dayLen) minD = d;
-  }
-  tile("Longest day", fmtDur(recs[maxD].dayLen), fmtDoy(p.year, maxD) + " · sunrise " + (recs[maxD].official.rise !== null ? fmtClock(recs[maxD].official.rise) : "—"));
-  tile("Shortest day", fmtDur(recs[minD].dayLen), fmtDoy(p.year, minD) + " · sunset " + (recs[minD].official.set !== null ? fmtClock(recs[minD].official.set) : "—"));
 
   for (const s of p.schedules) {
     if (!s.on) continue;
@@ -1604,8 +1642,18 @@ function renderStats(p, recs, days) {
       if (noSun || r.always !== "up" && (ret > r.set || ret < r.rise)) darkRet++;
     }
     const dayWord = s.key === "school" ? "school days" : "days";
-    tile(s.label + ": dark departures", String(darkDep), "of " + total + " " + dayWord + " · out the door " + [...depTimes].join(" / "));
-    tile(s.label + ": dark returns", String(darkRet), "of " + total + " " + dayWord + " · home " + [...retTimes].join(" / "));
+    const card = document.createElement("div"); card.className = "dark-card";
+    const title = document.createElement("div"); title.className = "dark-title";
+    title.textContent = s.label;
+    const subttl = document.createElement("div"); subttl.className = "dark-subtitle";
+    subttl.textContent = "in the dark";
+    const pies = document.createElement("div"); pies.className = "pies";
+    pie(pies, darkDep, total, "leaving", "out " + [...depTimes].join(" / "));
+    pie(pies, darkRet, total, "returning", "home " + [...retTimes].join(" / "));
+    const totEl = document.createElement("div"); totEl.className = "dark-total";
+    totEl.textContent = "of " + total + " " + dayWord;
+    card.append(title, subttl, pies, totEl);
+    el.appendChild(card);
   }
 }
 
