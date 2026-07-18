@@ -21,6 +21,7 @@
     --focus: #b06f10;
     --pie-day: #bcd6f0;
     --pie-dark: #26365a;
+    --on-accent: #ffffff;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
@@ -38,6 +39,7 @@
       --focus: #f2b84b;
       --pie-day: #6f9fd4;
       --pie-dark: #38477a;
+      --on-accent: #1c1a15;
       color-scheme: dark;
     }
   }
@@ -53,8 +55,9 @@
     --field-border: rgba(255, 255, 255, 0.14);
     --chip-bg: #202636;
     --focus: #f2b84b;
-    --pie-day: #40567e;
-    --pie-dark: #9db6e0;
+    --pie-day: #6f9fd4;
+    --pie-dark: #38477a;
+    --on-accent: #1c1a15;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -89,6 +92,13 @@
   input[type="number"].xnarrow { width: 46px; }
   select.compact { max-width: 60px; padding: 4px 2px; font-size: 12.5px; }
   input[type="time"] { width: 106px; font-size: 12.5px; }
+  /* segmented button group (mutually exclusive, radio-style) */
+  .segmented { display: flex; width: 100%; border: 1px solid var(--field-border); border-radius: 7px; overflow: hidden; }
+  .seg-btn { flex: 1; appearance: none; background: transparent; border: 0; border-left: 1px solid var(--field-border); padding: 6px 4px; font: inherit; font-size: 12px; color: var(--ink-2); cursor: pointer; transition: background 0.12s, color 0.12s; white-space: nowrap; }
+  .seg-btn:first-child { border-left: 0; }
+  .seg-btn:hover:not(.active) { background: var(--chip-bg); color: var(--ink); }
+  .seg-btn.active { background: var(--accent); color: var(--on-accent); font-weight: 650; }
+  .seg-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   .seasonal-fields { display: none; }
   .seasonal-fields.open { display: flex; flex-direction: column; gap: 10px; }
   input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -112,7 +122,8 @@
 
   /* ---- range bars (DST, work/school hours, school year) ---- */
   .dstbar-wrap, .rangebar-wrap { display: flex; flex-direction: column; gap: 5px; }
-  .dstbar-year { font-size: 14px; font-weight: 650; color: var(--ink); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+  .dstbar-year { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .dstbar-year b { color: var(--ink); font-weight: 600; }
   .dstbar-wrap.disabled { opacity: 0.4; }
   .dstbar-wrap.disabled .rangebar { cursor: default; }
   .rangebar-wrap.off .rangebar { opacity: 0.4; pointer-events: none; }
@@ -242,18 +253,16 @@
     </div>
 
     <div class="ctl-group">
-      <div class="g-title">Year &amp; daylight saving</div>
+      <div class="g-title">Daylight Savings Time</div>
       <div class="row">
-        <label class="fld">DST
-          <select id="dstMode">
-            <option value="observed" selected>Observed</option>
-            <option value="never">Never (standard all year)</option>
-            <option value="always">Always (permanent DST)</option>
-          </select>
-        </label>
+        <div class="segmented" id="dstMode" role="radiogroup" aria-label="Daylight saving mode" style="flex: 1">
+          <button type="button" class="seg-btn" data-value="never" role="radio" aria-checked="false">None</button>
+          <button type="button" class="seg-btn active" data-value="observed" role="radio" aria-checked="true">Observed</button>
+          <button type="button" class="seg-btn" data-value="always" role="radio" aria-checked="false">Always</button>
+        </div>
       </div>
       <div class="dstbar-wrap" id="dstBarWrap">
-        <div class="dstbar-year" id="yearLabel">2026</div>
+        <div class="dstbar-year">Year <b id="yearLabel">2026</b></div>
         <svg id="dstBar" class="rangebar" viewBox="0 0 300 48" tabindex="0" role="slider"
              aria-label="Daylight saving period. Click or drag a handle onto a week; DST begins and ends on that week's Sunday."></svg>
         <div class="dstbar-legend"><span>DST period <b id="dstRangeLabel">—</b></span></div>
@@ -812,6 +821,7 @@ let dstStartRule = { ...DST_STD_START };
 let dstEndRule   = { ...DST_STD_END };
 let dstLastHandle = "start";
 let dstGhost = null;
+let dstModeSel = "observed";   // "observed" | "never" (standard-only) | "always" (DST-only)
 
 const DB = { W: 300, H: 48, PAD: 6, trackY: 20, trackH: 18 };
 const dbInner = () => DB.W - 2 * DB.PAD;
@@ -838,7 +848,7 @@ function renderDstBar() {
   const svg = $("dstBar");
   if (!svg) return;
   const year = dbCurYear(), days = isLeap(year) ? 366 : 365;
-  const disabled = $("dstMode").value !== "observed" || regionAt(+$("lon").value, +$("lat").value) !== null;
+  const disabled = dstModeSel !== "observed" || regionAt(+$("lon").value, +$("lat").value) !== null;
   $("dstBarWrap").classList.toggle("disabled", disabled);
 
   while (svg.firstChild) svg.removeChild(svg.firstChild);
@@ -1147,13 +1157,27 @@ $("siestaOn").addEventListener("change", syncSiesta);
 syncSiesta();
 $("moonOn").addEventListener("change", requestRender);
 
+/* DST mode: mutually exclusive segmented buttons in place of a dropdown */
+$("dstMode").querySelectorAll(".seg-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    dstModeSel = btn.dataset.value;
+    $("dstMode").querySelectorAll(".seg-btn").forEach(b => {
+      const on = b === btn;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    renderDstBar();
+    requestRender();
+  });
+});
+
 /* ---------------- parameter snapshot ---------------- */
 function readParams() {
   const year = APP_YEAR;
   const lat = Math.max(-89.9, Math.min(89.9, +$("lat").value || 0));
   const lon = Math.max(-180, Math.min(180, +$("lon").value || 0));
   const tz = Math.max(-12, Math.min(14, +$("tz").value || 0));
-  const dstMode = $("dstMode").value;
+  const dstMode = dstModeSel;
   let dstStart = null, dstEnd = null;
   if (dstMode === "observed") {
     dstStart = ruleToDoy(dstStartRule, year);
