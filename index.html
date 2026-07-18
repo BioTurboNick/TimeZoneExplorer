@@ -104,22 +104,22 @@
   .usmap .nodst-hatch { stroke: none; pointer-events: none; }
   .usmap .nodst-outline { fill: none; stroke: var(--ink-2); stroke-width: 1.4; stroke-dasharray: 3 3; opacity: 0.65; pointer-events: none; }
 
-  /* ---- DST year bar ---- */
-  .dstbar-wrap { display: flex; flex-direction: column; gap: 6px; }
+  /* ---- range bars (DST, work/school hours, school year) ---- */
+  .dstbar-wrap, .rangebar-wrap { display: flex; flex-direction: column; gap: 5px; }
   .dstbar-year { font-size: 14px; font-weight: 650; color: var(--ink); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
   .dstbar-wrap.disabled { opacity: 0.4; }
-  .dstbar-wrap.disabled #dstBar { cursor: default; }
-  #dstBar { width: 100%; height: auto; display: block; touch-action: none; cursor: pointer; border-radius: 4px; }
-  #dstBar .mlabel { font-size: 8.5px; fill: var(--ink-3); font-weight: 600; }
-  #dstBar .mdiv { stroke: var(--ink-2); stroke-width: 0.7; opacity: 0.4; }
-  #dstBar .wtick { stroke: var(--ink-3); stroke-width: 0.6; opacity: 0.25; }
-  #dstBar .track { fill: var(--surface); stroke: var(--hairline); stroke-width: 1; }
-  #dstBar .band { fill: var(--accent); opacity: 0.28; }
-  #dstBar .ghost { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0; pointer-events: none; }
-  #dstBar .handle-line { stroke: var(--accent); stroke-width: 2; }
-  #dstBar .handle-grip { fill: var(--accent); }
-  #dstBar .dfltmark { fill: var(--ink-2); opacity: 0.7; }
-  .dstbar-legend { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .dstbar-wrap.disabled .rangebar { cursor: default; }
+  .rangebar { width: 100%; height: auto; display: block; touch-action: none; cursor: pointer; border-radius: 4px; }
+  .rangebar .mlabel { font-size: 8.5px; fill: var(--ink-3); font-weight: 600; }
+  .rangebar .mdiv { stroke: var(--ink-2); stroke-width: 0.7; opacity: 0.4; }
+  .rangebar .wtick { stroke: var(--ink-3); stroke-width: 0.6; opacity: 0.25; }
+  .rangebar .track { fill: var(--surface); stroke: var(--hairline); stroke-width: 1; }
+  .rangebar .band { fill: var(--accent); opacity: 0.28; }
+  .rangebar .ghost { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0; pointer-events: none; }
+  .rangebar .handle-line { stroke: var(--accent); stroke-width: 2; }
+  .rangebar .handle-grip { fill: var(--accent); }
+  .rangebar .dfltmark { fill: var(--ink-2); opacity: 0.7; }
+  .dstbar-legend { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .dstbar-legend b { color: var(--ink); font-weight: 600; }
 
   .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); cursor: pointer; text-transform: none; letter-spacing: 0; font-weight: 500; }
@@ -228,7 +228,7 @@
       </div>
       <div class="dstbar-wrap" id="dstBarWrap">
         <div class="dstbar-year" id="yearLabel">2026</div>
-        <svg id="dstBar" viewBox="0 0 300 48" tabindex="0" role="slider"
+        <svg id="dstBar" class="rangebar" viewBox="0 0 300 48" tabindex="0" role="slider"
              aria-label="Daylight saving period. Click or drag a handle onto a week; DST begins and ends on that week's Sunday."></svg>
         <div class="dstbar-legend">
           <span>DST begins <b id="dstStartLabel">—</b></span>
@@ -241,9 +241,10 @@
       <div class="g-title">Work schedule
         <label class="switch"><input type="checkbox" id="workOn" checked> show</label>
       </div>
-      <div class="row">
-        <label class="fld">Start <input type="time" id="workStart" value="09:00"></label>
-        <label class="fld">End <input type="time" id="workEnd" value="17:00"></label>
+      <div class="rangebar-wrap">
+        <svg id="workBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+             aria-label="Work hours. Click or drag the handles to set the start and end of the working day."></svg>
+        <div class="dstbar-legend"><span>Hours <b id="workHoursLabel">—</b></span></div>
       </div>
       <div class="row" style="justify-content: space-between">
         <label class="fld">Commute, min <input type="number" id="workCommute" class="narrow" min="0" max="240" step="5" value="30"></label>
@@ -282,21 +283,18 @@
       <div class="g-title">School schedule
         <label class="switch"><input type="checkbox" id="schoolOn" checked> show</label>
       </div>
-      <div class="row">
-        <label class="fld">Start <input type="time" id="schoolStart" value="08:00"></label>
-        <label class="fld">End <input type="time" id="schoolEnd" value="15:00"></label>
-        <label class="fld">Commute, min <input type="number" id="schoolCommute" class="narrow" min="0" max="240" step="5" value="20"></label>
+      <div class="rangebar-wrap">
+        <svg id="schoolBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+             aria-label="School hours. Click or drag the handles to set the start and end of the school day."></svg>
+        <div class="dstbar-legend"><span>Hours <b id="schoolHoursLabel">—</b></span></div>
+      </div>
+      <div class="rangebar-wrap">
+        <svg id="schoolYearBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+             aria-label="School year. Click or drag the handles to set the first and last day of the school year."></svg>
+        <div class="dstbar-legend"><span>School year <b id="schoolYearLabel">—</b></span></div>
       </div>
       <div class="row">
-        <label class="fld">School year
-          <span class="row" style="gap:4px; flex-wrap: nowrap">
-            <select id="syFromMonth" class="compact"></select>
-            <input type="number" id="syFromDay" class="xnarrow" min="1" max="31" value="1">
-            <span style="color:var(--ink-3)">to</span>
-            <select id="syToMonth" class="compact"></select>
-            <input type="number" id="syToDay" class="xnarrow" min="1" max="31" value="15">
-          </span>
-        </label>
+        <label class="fld">Commute, min <input type="number" id="schoolCommute" class="narrow" min="0" max="240" step="5" value="20"></label>
       </div>
     </div>
   </section>
@@ -509,7 +507,6 @@ function fillSelect(sel, opts, selected) {
   }
 }
 const MONTH_OPTS = MONTHS.map((m, i) => [i, m]);
-fillSelect($("syFromMonth"), MONTH_OPTS, 8);  fillSelect($("syToMonth"), MONTH_OPTS, 5);
 fillSelect($("sumFromMonth"), MONTH_OPTS, 5); fillSelect($("sumToMonth"), MONTH_OPTS, 8);
 
 /* ---------------- US map city picker ---------------- */
@@ -917,6 +914,120 @@ function renderDstBar() {
   renderDstBar();
 })();
 
+/* ---------------- generic dual-handle range bar ----------------
+   The DST bar's interaction (drag/click the nearer of two handles, ghost
+   preview, arrow-key nudge, a filled band that may wrap past the right edge)
+   generalizes to any linear domain. Used below for the work- and school-hour
+   time-of-day bars and the school-year calendar bar. `state` is mutated in
+   place so callers can read the live values; `onChange` fires after any edit. */
+const RB = { W: 300, PAD: 8, trackY: 18, trackH: 16 };
+function makeRangeBar(o) {
+  const svg = $(o.svgId);
+  const inner = RB.W - 2 * RB.PAD, span = o.hi - o.lo;
+  const x = v => RB.PAD + (v - o.lo) / span * inner;
+  const valAt = clientX => {
+    const rect = svg.getBoundingClientRect();
+    const v = o.lo + ((clientX - rect.left) / rect.width * RB.W - RB.PAD) / inner * span;
+    return Math.max(o.lo, Math.min(o.hi, o.snap(v)));
+  };
+  let ghost = null, last = "start", active = null;
+
+  function render() {
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const mk = (t, a) => svgEl(t, a, svg);
+    const y0 = RB.trackY, y1 = RB.trackY + RB.trackH;
+    mk("rect", { x: RB.PAD, y: y0, width: inner, height: RB.trackH, rx: 3, class: "track" });
+    for (const t of o.ticks()) {
+      const xx = x(t.v).toFixed(2);
+      if (t.line !== false)
+        mk("line", { x1: xx, y1: t.major ? y0 : y0 + 2, x2: xx, y2: t.major ? y1 : y1 - 2, class: t.major ? "mdiv" : "wtick" });
+      if (t.label != null) {
+        const el = mk("text", { x: xx, y: 12, class: "mlabel", "text-anchor": t.anchor || "middle" });
+        el.textContent = t.label;
+      }
+    }
+    const s = o.state.start, e = o.state.end;
+    const band = (a, b) => mk("rect", { x: x(a).toFixed(2), y: y0, width: Math.max(0, x(b) - x(a)).toFixed(2), height: RB.trackH, class: "band" });
+    if (s <= e) band(s, e); else { band(s, o.hi); band(o.lo, e); }
+    ghost = mk("line", { x1: 0, y1: y0 - 6, x2: 0, y2: y1 + 2, class: "ghost" });
+    const handle = v => {
+      const g = mk("g", { transform: `translate(${x(v).toFixed(2)},0)` });
+      svgEl("line", { x1: 0, y1: y0 - 7, x2: 0, y2: y1 + 2, class: "handle-line" }, g);
+      svgEl("path", { d: `M-4,${y0 - 7} L4,${y0 - 7} L0,${y0 - 1} Z`, class: "handle-grip" }, g);
+    };
+    handle(s); handle(e);
+    if (o.labelId) $(o.labelId).textContent = o.fmt(s) + " – " + o.fmt(e);
+  }
+
+  function set(which, v) {
+    o.state[which] = v; last = which;
+    render(); o.onChange && o.onChange(); requestRender();
+  }
+  svg.addEventListener("pointerdown", e => {
+    const cX = x(valAt(e.clientX));
+    active = Math.abs(cX - x(o.state.start)) <= Math.abs(cX - x(o.state.end)) ? "start" : "end";
+    try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+    set(active, valAt(e.clientX)); e.preventDefault();
+  });
+  svg.addEventListener("pointermove", e => {
+    if (active) { set(active, valAt(e.clientX)); return; }
+    if (ghost) { const gx = x(valAt(e.clientX)).toFixed(2); ghost.setAttribute("x1", gx); ghost.setAttribute("x2", gx); ghost.style.opacity = "0.7"; }
+  });
+  const release = e => { if (active !== null) { active = null; try { svg.releasePointerCapture(e.pointerId); } catch (_) {} } };
+  svg.addEventListener("pointerup", release);
+  svg.addEventListener("pointercancel", release);
+  svg.addEventListener("pointerleave", () => { if (ghost) ghost.style.opacity = "0"; });
+  svg.addEventListener("keydown", e => {
+    const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!dir) return;
+    e.preventDefault();
+    set(last, o.snap(o.state[last] + dir * o.step));
+  });
+  render();
+  return { render };
+}
+
+/* work/school hours are minutes-past-midnight; the school year is a
+   day-of-year span. All three are read directly by readParams(). */
+const CDAYS = isLeap(APP_YEAR) ? 366 : 365;
+const workHours   = { start: 540, end: 1020 };  // 9:00 – 17:00
+const schoolHours = { start: 480, end: 900 };    // 8:00 – 15:00
+const schoolYear  = { start: doyOf(APP_YEAR, 8, 1), end: doyOf(APP_YEAR, 5, 15) };  // Sep 1 – Jun 15
+
+const hourTicks = () => {
+  const out = [];
+  for (let h = 0; h <= 24; h++) {
+    const major = h % 6 === 0;
+    const t = { v: h * 60, major };
+    if (major) {
+      const hh = h % 24, ap = hh < 12 ? "a" : "p"; let d = hh % 12; if (d === 0) d = 12;
+      t.label = d + ap; t.anchor = h === 0 ? "start" : h === 24 ? "end" : "middle";
+    }
+    out.push(t);
+  }
+  return out;
+};
+const monthTicks = () => {
+  const out = [];
+  for (let m = 0; m < 12; m++) {
+    const d0 = doyOf(APP_YEAR, m, 1), d1 = m === 11 ? CDAYS + 1 : doyOf(APP_YEAR, m + 1, 1);
+    if (m > 0) out.push({ v: d0, major: true });
+    out.push({ v: (d0 + d1) / 2, line: false, label: MONTHS[m][0] });
+  }
+  return out;
+};
+const timeBarOpts = (svgId, state, labelId) => ({
+  svgId, state, labelId, lo: 0, hi: 1440, step: 15,
+  snap: v => Math.round(v / 5) * 5, ticks: hourTicks, fmt: fmtClock, onChange: null,
+});
+makeRangeBar(timeBarOpts("workBar", workHours, "workHoursLabel"));
+makeRangeBar(timeBarOpts("schoolBar", schoolHours, "schoolHoursLabel"));
+makeRangeBar({
+  svgId: "schoolYearBar", state: schoolYear, labelId: "schoolYearLabel",
+  lo: 1, hi: CDAYS + 1, step: 7, snap: v => Math.max(1, Math.min(CDAYS, Math.round(v))),
+  ticks: monthTicks, fmt: d => fmtDoy(APP_YEAR, d), onChange: null,
+});
+
 document.querySelectorAll(".controls input, .controls select").forEach(el =>
   el.addEventListener("input", requestRender));
 $("seasonalOn").addEventListener("change", () =>
@@ -956,7 +1067,8 @@ function readParams() {
     const to   = doyOf(year, +$(toMonthId).value,   Math.min(31, Math.max(1, +$(toDayId).value || 1)));
     return doy => (from <= to ? (doy >= from && doy <= to) : (doy >= from || doy <= to));
   }
-  const inSchoolYear = rangeDoys("syFromMonth", "syFromDay", "syToMonth", "syToDay");
+  const syF = schoolYear.start, syT = schoolYear.end;
+  const inSchoolYear = doy => (syF <= syT ? (doy >= syF && doy <= syT) : (doy >= syF || doy <= syT));
   const inSummer = rangeDoys("sumFromMonth", "sumFromDay", "sumToMonth", "sumToDay");
 
   /* a plan is one day's working hours: outer start/end plus core spans (split by a siesta) */
@@ -967,11 +1079,11 @@ function readParams() {
       spans = [[start, siesta[0]], [siesta[1], end]];
     return { start, end, spans };
   }
-  const winPlan = mkPlan(timeToMin($("workStart").value, 540), timeToMin($("workEnd").value, 1020), null);
+  const winPlan = mkPlan(workHours.start, workHours.end, null);
   const seasonal = $("seasonalOn").checked;
   const sumPlan = !seasonal ? winPlan : mkPlan(timeToMin($("workSumStart").value, 480), timeToMin($("workSumEnd").value, 1020),
     $("siestaOn").checked ? [timeToMin($("siestaStart").value, 780), timeToMin($("siestaEnd").value, 900)] : null);
-  const schPlan = mkPlan(timeToMin($("schoolStart").value, 480), timeToMin($("schoolEnd").value, 900), null);
+  const schPlan = mkPlan(schoolHours.start, schoolHours.end, null);
 
   const schedules = [
     { key: "work", label: "Work", on: $("workOn").checked,
