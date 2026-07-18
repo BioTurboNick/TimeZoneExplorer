@@ -1319,7 +1319,10 @@ function render() {
         if (ms > 0) {
           const af = ms > 0.5 ? 1 : ms / 0.5;   // full effect from 30° altitude up
           const k = md.bright * af * nf;
-          r += (MG_R - r) * k; g += (MG_G - g) * k; b += (MG_B - b) * k;
+          /* lift toward the moonlit-sky floor, never below it — so twilight
+             that is already brighter than moonlight is left untouched instead
+             of being darkened toward the floor color */
+          r += Math.max(0, MG_R - r) * k; g += Math.max(0, MG_G - g) * k; b += Math.max(0, MG_B - b) * k;
         }
       }
       data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = 255;
