@@ -229,7 +229,8 @@
   table.suntable td:first-child { color: var(--ink); font-weight: 550; }
 
   footer.colophon { font-size: 12px; color: var(--ink-3); border-top: 1px solid var(--hairline); padding-top: 14px; }
-  .colophon .notes { margin: 0; }
+  .colophon .notes { margin: 0 0 8px; }
+  .colophon .notes:last-child { margin-bottom: 0; }
   a { color: var(--accent); }
   a:hover { color: var(--accent-strong); }
   @media (prefers-reduced-motion: no-preference) {
@@ -383,8 +384,8 @@
 
   <footer class="colophon">
     <p class="notes">Sun positions from the NOAA solar equations (declination + equation of time; sunrise at zenith 90.833° to include refraction).
-    Twilight bands at solar depression 6° (civil), 12° (nautical), 18° (astronomical).
     For interactive sun-path maps of any spot on Earth, see <a id="suncalcLink" href="https://www.suncalc.org" target="_blank" rel="noopener">suncalc.org</a>.</p>
+    <p class="notes">Built with assistance from Claude Code under significant guidance; the initial concept and design are the author's alone.</p>
   </footer>
 </div>
 
