@@ -198,6 +198,19 @@
     /* two narrow vertical panels side by side, each keeping its stacked pies */
     .dark-panels { flex: none; max-width: none; flex-direction: row; flex-wrap: wrap; justify-content: center; }
     .dark-card { flex: 0 1 148px; }
+    /* Stacked, the four control tiles pushed the map & DST — the controls users
+       flip between to compare — far above the plot. Dissolve the controls grid
+       so its tiles join the page's flex column, then sandwich the plot between
+       the map (above) and DST (below); the set-once schedules drop underneath. */
+    .controls { display: contents; }
+    header { order: 0; }
+    .controls > .ctl-group:nth-child(1) { order: 1; }   /* Location / map */
+    .chart-row { order: 2; }
+    .controls > .ctl-group:nth-child(2) { order: 3; }   /* Daylight Savings Time */
+    .controls > .ctl-group:nth-child(3) { order: 4; }   /* Work schedule */
+    .controls > .ctl-group:nth-child(4) { order: 5; }   /* School schedule */
+    .data-table { order: 6; }
+    .colophon { order: 7; }
   }
 
   /* ---- table ---- */
