@@ -106,6 +106,7 @@
 
   /* ---- DST year bar ---- */
   .dstbar-wrap { display: flex; flex-direction: column; gap: 6px; }
+  .dstbar-year { font-size: 14px; font-weight: 650; color: var(--ink); letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
   .dstbar-wrap.disabled { opacity: 0.4; }
   .dstbar-wrap.disabled #dstBar { cursor: default; }
   #dstBar { width: 100%; height: auto; display: block; touch-action: none; cursor: pointer; border-radius: 4px; }
@@ -217,9 +218,6 @@
     <div class="ctl-group">
       <div class="g-title">Year &amp; daylight saving</div>
       <div class="row">
-        <label class="fld">Year
-          <input type="number" id="year" class="narrow" min="1900" max="2100" step="1" value="2026">
-        </label>
         <label class="fld">DST
           <select id="dstMode">
             <option value="observed" selected>Observed</option>
@@ -229,6 +227,7 @@
         </label>
       </div>
       <div class="dstbar-wrap" id="dstBarWrap">
+        <div class="dstbar-year" id="yearLabel">2026</div>
         <svg id="dstBar" viewBox="0 0 300 48" tabindex="0" role="slider"
              aria-label="Daylight saving period. Click or drag a handle onto a week; DST begins and ends on that week's Sunday."></svg>
         <div class="dstbar-legend">
@@ -798,7 +797,9 @@ let dstGhost = null;
 
 const DB = { W: 300, H: 48, PAD: 6, trackY: 20, trackH: 18 };
 const dbInner = () => DB.W - 2 * DB.PAD;
-function dbCurYear() { return Math.max(1900, Math.min(2100, +$("year").value || 2026)); }
+const APP_YEAR = Math.max(1900, Math.min(2100, new Date().getFullYear()));
+$("yearLabel").textContent = APP_YEAR;
+function dbCurYear() { return APP_YEAR; }
 function dbX(doy, days) { return DB.PAD + (doy - 1) / days * dbInner(); }
 function dbDoyAt(clientX, svg) {
   const rect = svg.getBoundingClientRect();
@@ -928,7 +929,7 @@ function timeToMin(v, fallback) {
   const [h, m] = v.split(":").map(Number); return h * 60 + m;
 }
 function readParams() {
-  const year = Math.max(1900, Math.min(2100, +$("year").value || 2026));
+  const year = APP_YEAR;
   const lat = Math.max(-89.9, Math.min(89.9, +$("lat").value || 0));
   const lon = Math.max(-180, Math.min(180, +$("lon").value || 0));
   const tz = Math.max(-12, Math.min(14, +$("tz").value || 0));
