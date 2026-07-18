@@ -1267,7 +1267,9 @@ function render() {
   const p = readParams();
   const cssW = Math.max(360, wrap.clientWidth);
   const days = p.days;
-  const plotH = Math.max(320, Math.min(760, days * 2));
+  /* half-height plot in narrow (stacked) mode so it isn't a wall of scrolling */
+  const narrow = window.matchMedia("(max-width: 760px)").matches;
+  const plotH = narrow ? Math.max(240, Math.min(400, days)) : Math.max(320, Math.min(760, days * 2));
   const cssH = plotH + MARGIN.top + MARGIN.bottom;
   const dpr = Math.min(2.5, window.devicePixelRatio || 1);
   canvas.width = Math.round(cssW * dpr);
