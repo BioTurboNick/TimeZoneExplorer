@@ -267,7 +267,7 @@
           <svg id="siestaBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
                aria-label="Summer siesta. Click or drag the handles to set the start and end of the mid-day break."></svg>
           <div class="dstbar-legend">
-            <label class="switch"><input type="checkbox" id="siestaOn" checked> siesta</label>
+            <label class="switch"><input type="checkbox" id="siestaOn"> siesta</label>
             <span><b id="siestaLabel">—</b></span>
           </div>
         </div>
@@ -983,12 +983,16 @@ function makeRangeBar(o) {
 /* work/school hours are minutes-past-midnight; the school year is a
    day-of-year span. All three are read directly by readParams(). */
 const CDAYS = isLeap(APP_YEAR) ? 366 : 365;
+/* snap a day-of-year to the Sunday opening its week — the summer period is
+   chosen at week granularity, reusing the DST bar's week logic */
+const snapWeek = v =>
+  Math.max(1, Math.min(CDAYS, ruleToDoy(doyToSundayRule(APP_YEAR, Math.max(1, Math.min(CDAYS, Math.round(v)))), APP_YEAR)));
 const workHours    = { start: 540, end: 1020 };  // 9:00 – 17:00
 const schoolHours  = { start: 480, end: 900 };    // 8:00 – 15:00
-const workSummer   = { start: 480, end: 1020 };   // 8:00 – 17:00
+const workSummer   = { start: 540, end: 1020 };   // 9:00 – 17:00
 const siesta       = { start: 780, end: 900 };    // 13:00 – 15:00
 const schoolYear   = { start: doyOf(APP_YEAR, 8, 1), end: doyOf(APP_YEAR, 5, 15) };   // Sep 1 – Jun 15
-const summerPeriod = { start: doyOf(APP_YEAR, 5, 1), end: doyOf(APP_YEAR, 8, 30) };   // Jun 1 – Sep 30
+const summerPeriod = { start: snapWeek(doyOf(APP_YEAR, 3, 15)), end: snapWeek(doyOf(APP_YEAR, 8, 15)) };  // ~Apr 15 – Sep 15
 
 const hourTicks = () => {
   const out = [];
@@ -1012,6 +1016,12 @@ const monthTicks = () => {
   }
   return out;
 };
+/* months plus faint Sunday ticks, to signal the week-granularity of the bar */
+const monthWeekTicks = () => {
+  const out = [];
+  for (let d = nthWeekdayDoy(APP_YEAR, 0, 0, 1); d <= CDAYS; d += 7) out.push({ v: d });
+  return out.concat(monthTicks());
+};
 const timeBarOpts = (svgId, state, labelId, onChange) => ({
   svgId, state, labelId, lo: 0, hi: 1440, step: 30,
   snap: v => Math.round(v / 30) * 30, ticks: hourTicks, fmt: fmtClock, onChange,
@@ -1026,7 +1036,11 @@ makeRangeBar(timeBarOpts("schoolBar", schoolHours, "schoolHoursLabel"));
 makeRangeBar(calBarOpts("schoolYearBar", schoolYear, "schoolYearLabel"));
 makeRangeBar(timeBarOpts("workSummerBar", workSummer, "workSummerLabel"));
 makeRangeBar(timeBarOpts("siestaBar", siesta, "siestaLabel"));
-makeRangeBar(calBarOpts("summerPeriodBar", summerPeriod, "summerPeriodLabel"));
+makeRangeBar({
+  svgId: "summerPeriodBar", state: summerPeriod, labelId: "summerPeriodLabel",
+  lo: 1, hi: CDAYS + 1, step: 7, snap: snapWeek, ticks: monthWeekTicks,
+  fmt: d => fmtDoy(APP_YEAR, d), onChange: null,
+});
 
 document.querySelectorAll(".controls input, .controls select").forEach(el =>
   el.addEventListener("input", requestRender));
