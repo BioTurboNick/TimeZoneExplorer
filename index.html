@@ -632,6 +632,45 @@ function clearCitySelection() {
   const projHI = fitProj(eqProj, GEO.hi.flat(), { x: HI_BOX.x + 8, y: HI_BOX.y + 18, w: HI_BOX.w - 16, h: HI_BOX.h - 22 });
   const ringsPath = (rings, proj) => rings.map(r => pathOf(r, proj, true)).join("");
 
+  /* --- hit-testing geometry: pixel-space copies of the outline rings, used
+     to keep map clicks on land (with coastline tolerance) --- */
+  const toPix = (ring, proj) => ring.map(([lon, lat]) => proj(lon, lat));
+  const us48Pix = [toPix(GEO.us48, proj48)];
+  const akPix = [toPix(GEO.ak, projAK)];
+  const hiPix = GEO.hi.map(r => toPix(r, projHI));
+  function pointInRingPix(px, py, ring) {
+    let ins = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) ins = !ins;
+    }
+    return ins;
+  }
+  function nearestOnSegment(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+    const x = ax + t * dx, y = ay + t * dy;
+    return { dist: Math.hypot(px - x, py - y), x, y };
+  }
+  function nearestOnRings(px, py, rings) {
+    let best = null;
+    for (const ring of rings) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const n = nearestOnSegment(px, py, ring[j][0], ring[j][1], ring[i][0], ring[i][1]);
+        if (!best || n.dist < best.dist) best = n;
+      }
+    }
+    return best;
+  }
+  const COAST_TOL = 9;   // viewBox px of slack beyond the true border
+  /* inside the region: use the click as-is; near its border (within
+     COAST_TOL): snap to the nearest boundary point; otherwise: no hit */
+  function hitTestRegion(px, py, rings) {
+    for (const ring of rings) if (pointInRingPix(px, py, ring)) return { x: px, y: py };
+    const near = nearestOnRings(px, py, rings);
+    return near && near.dist <= COAST_TOL ? { x: near.x, y: near.y } : null;
+  }
+
   const defs = svgEl("defs", {}, svg);
   const clip = svgEl("clipPath", { id: "us48clip" }, defs);
   svgEl("path", { d: pathOf(GEO.us48, proj48, true) }, clip);
@@ -727,10 +766,17 @@ function clearCitySelection() {
     const rect = svg.getBoundingClientRect();
     const mx = (e.clientX - rect.left) / rect.width * 480;
     const my = (e.clientY - rect.top) / rect.height * 312;
-    let ll, tz;
-    if (inBox(AK_BOX, mx, my)) { ll = projAK.invert(mx, my); tz = -9; }
-    else if (inBox(HI_BOX, mx, my)) { ll = projHI.invert(mx, my); tz = -10; }
-    else { ll = proj48.invert(mx, my); tz = zoneOffsetAt(ll[0], ll[1]); }
+
+    /* which region's land (plus coastline slack) was actually clicked —
+       clicks in open ocean or off in the page margin are ignored outright */
+    let hit, proj, tz;
+    if (inBox(AK_BOX, mx, my) && (hit = hitTestRegion(mx, my, akPix))) { proj = projAK; tz = -9; }
+    else if (inBox(HI_BOX, mx, my) && (hit = hitTestRegion(mx, my, hiPix))) { proj = projHI; tz = -10; }
+    else if (!inBox(AK_BOX, mx, my) && !inBox(HI_BOX, mx, my) && (hit = hitTestRegion(mx, my, us48Pix))) { proj = proj48; tz = null; }
+    if (!hit) return;
+
+    const ll = proj.invert(hit.x, hit.y);
+    if (tz === null) tz = zoneOffsetAt(ll[0], ll[1]);
     $("lat").value = ll[1].toFixed(2);
     $("lon").value = ll[0].toFixed(2);
     if (tz !== null && tz !== undefined) $("tz").value = tz;
