@@ -268,28 +268,28 @@
         <label class="switch"><input type="checkbox" id="workOn" checked> show</label>
       </div>
       <div class="rangebar-wrap">
+        <svg id="workCommuteBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+             aria-label="Work commute, one way. Drag the handle to set 0 to 2 hours."></svg>
+        <div class="dstbar-legend"><span>Commute <b id="workCommuteLabel">—</b></span></div>
+      </div>
+      <div class="rangebar-wrap">
         <svg id="workBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
              aria-label="Work hours. Click or drag the handles to set the start and end of the working day."></svg>
         <div class="dstbar-legend"><span>Hours <b id="workHoursLabel">—</b></span></div>
       </div>
-      <div class="rangebar-wrap">
-        <svg id="workCommuteBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
-             aria-label="Work commute, one way. Drag the handle to set 0 to 2 hours."></svg>
-        <div class="dstbar-legend">
-          <span>Commute <b id="workCommuteLabel">—</b></span>
-          <label class="switch"><input type="checkbox" id="seasonalOn"> seasonal hours</label>
-        </div>
+      <div class="row" style="justify-content: flex-end">
+        <label class="switch"><input type="checkbox" id="seasonalOn"> seasonal hours</label>
       </div>
       <div class="seasonal-fields" id="seasonalFields">
-        <div class="rangebar-wrap">
-          <svg id="workSummerBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
-               aria-label="Summer work hours. Click or drag the handles to set the start and end of the summer working day."></svg>
-          <div class="dstbar-legend"><span>Summer hours <b id="workSummerLabel">—</b></span></div>
-        </div>
         <div class="rangebar-wrap">
           <svg id="summerPeriodBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
                aria-label="Summer period. Click or drag the handles to set the first and last day of the summer schedule."></svg>
           <div class="dstbar-legend"><span>Summer period <b id="summerPeriodLabel">—</b></span></div>
+        </div>
+        <div class="rangebar-wrap">
+          <svg id="workSummerBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+               aria-label="Summer work hours. Click or drag the handles to set the start and end of the summer working day."></svg>
+          <div class="dstbar-legend"><span>Summer hours <b id="workSummerLabel">—</b></span></div>
         </div>
         <div class="rangebar-wrap" id="siestaWrap">
           <svg id="siestaBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
@@ -307,6 +307,11 @@
         <label class="switch"><input type="checkbox" id="schoolOn" checked> show</label>
       </div>
       <div class="rangebar-wrap">
+        <svg id="schoolCommuteBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
+             aria-label="School commute, one way. Drag the handle to set 0 to 2 hours."></svg>
+        <div class="dstbar-legend"><span>Commute <b id="schoolCommuteLabel">—</b></span></div>
+      </div>
+      <div class="rangebar-wrap">
         <svg id="schoolBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
              aria-label="School hours. Click or drag the handles to set the start and end of the school day."></svg>
         <div class="dstbar-legend"><span>Hours <b id="schoolHoursLabel">—</b></span></div>
@@ -315,11 +320,6 @@
         <svg id="schoolYearBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
              aria-label="School year. Click or drag the handles to set the first and last day of the school year."></svg>
         <div class="dstbar-legend"><span>School year <b id="schoolYearLabel">—</b></span></div>
-      </div>
-      <div class="rangebar-wrap">
-        <svg id="schoolCommuteBar" class="rangebar" viewBox="0 0 300 40" tabindex="0" role="slider"
-             aria-label="School commute, one way. Drag the handle to set 0 to 2 hours."></svg>
-        <div class="dstbar-legend"><span>Commute <b id="schoolCommuteLabel">—</b></span></div>
       </div>
     </div>
   </section>
