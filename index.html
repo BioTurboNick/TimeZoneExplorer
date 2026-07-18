@@ -766,9 +766,14 @@ function readParams() {
     dstEnd   = nthWeekdayDoy(year, +$("dstEndMonth").value,   +$("dstEndDow").value,   +$("dstEndWeek").value);
   }
   const days = isLeap(year) ? 366 : 365;
+  /* "Observed" means what's actually observed at this location — Arizona and
+     Hawaii sit out DST regardless of the US-wide rules above, so within their
+     real borders "Observed" behaves like "Never". "Always"/"Never" are
+     explicit overrides and stay location-independent. */
+  const inNoDstRegion = dstMode === "observed" && regionAt(lon, lat) !== null;
   function dstActive(doy) {
     if (dstMode === "always") return true;
-    if (dstMode === "never" || dstStart === null || dstStart === dstEnd) return false;
+    if (dstMode === "never" || inNoDstRegion || dstStart === null || dstStart === dstEnd) return false;
     if (dstStart < dstEnd) return doy >= dstStart && doy < dstEnd;
     return doy >= dstStart || doy < dstEnd;   // southern-hemisphere style wrap
   }
