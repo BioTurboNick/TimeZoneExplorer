@@ -256,10 +256,7 @@
         <div class="dstbar-year" id="yearLabel">2026</div>
         <svg id="dstBar" class="rangebar" viewBox="0 0 300 48" tabindex="0" role="slider"
              aria-label="Daylight saving period. Click or drag a handle onto a week; DST begins and ends on that week's Sunday."></svg>
-        <div class="dstbar-legend">
-          <span>DST begins <b id="dstStartLabel">—</b></span>
-          <span>ends <b id="dstEndLabel">—</b></span>
-        </div>
+        <div class="dstbar-legend"><span>DST period <b id="dstRangeLabel">—</b></span></div>
       </div>
     </div>
 
@@ -887,8 +884,7 @@ function renderDstBar() {
   };
   handle(sD); handle(eD);
 
-  $("dstStartLabel").textContent = fmtDoy(year, sD);
-  $("dstEndLabel").textContent = fmtDoy(year, eD);
+  $("dstRangeLabel").textContent = fmtDoy(year, sD) + " – " + fmtDoy(year, eD);
 }
 
 (function initDstBar() {
