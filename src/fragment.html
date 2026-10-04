@@ -482,10 +482,9 @@ const SKY_STOPS = [
   [ -3, [126,  99, 144]],   // dusk mauve
   [ -6, [ 74,  93, 140]],   // end civil
   [-12, [ 37,  51,  92]],   // end nautical
-  [-18, [ 16,  28,  61]],   // end astronomical
-  [-22, [  7,  14,  36]],   // deep night
+  [-18, [  7,  14,  36]],   // end astronomical: full night
 ];
-function skyColor(altDeg) {
+function stopColor(altDeg) {
   const s = SKY_STOPS;
   if (altDeg >= s[0][0]) return s[0][1];
   if (altDeg <= s[s.length - 1][0]) return s[s.length - 1][1];
@@ -497,6 +496,44 @@ function skyColor(altDeg) {
     }
   }
   return s[s.length - 1][1];
+}
+/* Below official set, the stops give only the hue; lightness follows clear-sky
+   horizontal illuminance. Twilight light falls roughly log-linearly with solar
+   depression (~400 lx at set, ~3 at -6°, ~0.008 at -12°) and sinks under the
+   natural night floor (starlight + airglow, ~0.001 lx) through astro twilight,
+   which is why that band is mostly dark. L* is linear in log10(lux) — about how
+   the eye grades light at these levels — anchored to the set and night stops. */
+const TW_LOGLUX = [[-0.833, 2.6], [-6, 0.5], [-12, -2.1], [-18, -4.7]];
+const NIGHT_LOGLUX = -3;
+const srgbToLin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+const linToSrgb = c => 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
+const lumY = c => 0.2126 * srgbToLin(c[0]) + 0.7152 * srgbToLin(c[1]) + 0.0722 * srgbToLin(c[2]);
+const yToL = Y => Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y;
+const lToY = L => L > 8 ? Math.pow((L + 16) / 116, 3) : L / 903.3;
+function twilightLogLux(altDeg) {
+  const t = TW_LOGLUX, n = t.length;
+  let tw;
+  if (altDeg <= t[n - 1][0]) {
+    const slope = (t[n - 1][1] - t[n - 2][1]) / (t[n - 1][0] - t[n - 2][0]);
+    tw = t[n - 1][1] + slope * (altDeg - t[n - 1][0]);
+  } else {
+    for (let i = 0; i < n - 1; i++) {
+      if (altDeg <= t[i][0] && altDeg >= t[i + 1][0]) {
+        tw = t[i][1] + (t[i + 1][1] - t[i][1]) * (t[i][0] - altDeg) / (t[i][0] - t[i + 1][0]);
+        break;
+      }
+    }
+  }
+  return Math.log10(Math.pow(10, tw) + Math.pow(10, NIGHT_LOGLUX));
+}
+const L_SET = yToL(lumY(SKY_STOPS[4][1])), L_NIGHT = yToL(lumY(SKY_STOPS[SKY_STOPS.length - 1][1]));
+const LOGLUX_SET = twilightLogLux(-0.833);
+function skyColor(altDeg) {
+  const c = stopColor(altDeg);
+  if (altDeg >= -0.833) return c;
+  const L = L_NIGHT + (L_SET - L_NIGHT) * (twilightLogLux(altDeg) - NIGHT_LOGLUX) / (LOGLUX_SET - NIGHT_LOGLUX);
+  const k = lToY(L) / lumY(c);   // scale linear light: keeps the stop's chromaticity
+  return c.map(v => Math.min(255, linToSrgb(srgbToLin(v) * k)));
 }
 /* LUT over sin(altitude) for the hot pixel loop */
 const LUT_N = 2048, LUT = new Uint8ClampedArray(LUT_N * 3);
@@ -1308,7 +1345,7 @@ function render() {
   const SIN_M6 = Math.sin(-6 * RAD), SIN_M12 = Math.sin(-12 * RAD);
   /* luminance-true ceiling: a full-moon sky (~18 mag/arcsec²) matches the sky at
      ~12.5° solar depression, so moonlight can lift night at most to that stop's color */
-  const MG_R = 35, MG_G = 49, MG_B = 89;
+  const [MG_R, MG_G, MG_B] = skyColor(-12.5);
 
   /* --- sky field, computed per device pixel --- */
   const pw = Math.round(plotW * dpr), ph = Math.round(plotH * dpr);
@@ -1366,8 +1403,8 @@ function render() {
     const r = 0.4 + rand() * 0.9, aJit = 0.25 + rand() * 0.65;
     const doy = Math.min(days, Math.floor(py / plotH * days) + 1);
     const alt = altDegAt(recs[doy], px / plotW * 1440);
-    if (alt < -16) {
-      const fade = Math.min(1, (-16 - alt) / 4);
+    if (alt < -14) {
+      const fade = Math.min(1, (-14 - alt) / 4);   // full by the end of astro twilight
       let a = aJit * fade;
       if (moonDays) {   // moonlight washes out the stars
         const md = moonDays[doy];
